@@ -2,21 +2,29 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState, type FormEvent, type PointerEvent } from "react";
-import { eventTitle, maxImageSide, maxNameLength } from "./events";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { applyFill, collectFill, type Fill } from "./bucket-fill";
+import { drawingHeight, eventTitle, maxImageSide, maxNameLength, type Character } from "./events";
+import { drawHumanoidGuide, exportHumanoid } from "./humanoid-rig";
+import { saveDeviceCharacter } from "./device-characters";
 import { JoinButton } from "./join-button";
+import { ScanBoard } from "./scan-board";
 import { Header, Icon } from "./ui";
 
 const canvasWidth = maxImageSide;
-const canvasHeight = 420;
+const canvasHeight = drawingHeight;
 
 const colors = [
-  ["Ink", "#2b263f"], ["Violet", "#8061cf"], ["Rose", "#ed7791"],
-  ["Orange", "#f1a15b"], ["Leaf", "#5e956b"], ["Blue", "#509ac3"],
+  ["Ink", "#2b263f"], ["Grey", "#8d8792"], ["White", "#ffffff"],
+  ["Red", "#db404d"], ["Orange", "#f1a15b"], ["Yellow", "#f3ce55"], ["Peach", "#ffc1a1"],
+  ["Leaf", "#5e956b"], ["Mint", "#69c8a3"], ["Teal", "#237f7f"], ["Blue", "#509ac3"], ["Navy", "#334d8e"],
+  ["Violet", "#8061cf"], ["Lavender", "#b69bea"], ["Rose", "#ed7791"], ["Brown", "#835540"],
 ] as const;
 
 type Point = { x: number; y: number };
 type Stroke = { points: Point[]; size: number; color: string; erase: boolean };
+type DrawingEdit = Stroke | Fill;
+type Feedback = { error: string } | { character: Character; status: string; savedOnDevice: boolean };
 
 function paint(context: CanvasRenderingContext2D, stroke: Stroke, from: Point, to: Point) {
   context.globalCompositeOperation = stroke.erase ? "destination-out" : "source-over";
@@ -60,31 +68,47 @@ function exportCharacter(canvas: HTMLCanvasElement) {
 
 export function DrawingStudio({ event }: { event: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const guide = useRef<HTMLCanvasElement>(null);
+  const confirmation = useRef<HTMLDivElement>(null);
   const active = useRef<{ id: number; stroke: Stroke } | null>(null);
-  const [history, setHistory] = useState<Stroke[][]>([[]]);
+  const [history, setHistory] = useState<DrawingEdit[][]>([[]]);
   const [step, setStep] = useState(0);
   const [color, setColor] = useState<string>(colors[0][1]);
   const [size, setSize] = useState(8);
-  const [erase, setErase] = useState(false);
+  const [tool, setTool] = useState<"draw" | "erase" | "fill">("draw");
+  const [mode, setMode] = useState<"freehand" | "human" | "scan">("freehand");
+  const [scan, setScan] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [drawing, setDrawing] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
-  const strokes = history[step];
+  const [message, setMessage] = useState<Feedback | null>(null);
+  const edits = history[step];
   const screenHref = "/events/" + event + "/screen";
+  const playHref = "/events/" + event + "/play";
+  const template = mode === "human";
 
-  function redraw(next: Stroke[]) {
+  useEffect(() => {
+    if (message && "character" in message) confirmation.current?.scrollIntoView({ block: "nearest" });
+  }, [message]);
+
+  useEffect(() => {
+    const context = guide.current?.getContext("2d");
+    if (template && context) drawHumanoidGuide(context);
+  }, [template]);
+
+  function redraw(next: DrawingEdit[]) {
     const context = canvas.current?.getContext("2d");
     if (!context) return;
     context.clearRect(0, 0, canvasWidth, canvasHeight);
-    for (const stroke of next) {
-      for (let i = 0; i < stroke.points.length; i++) {
-        paint(context, stroke, stroke.points[Math.max(0, i - 1)], stroke.points[i]);
+    for (const edit of next) {
+      if ("spans" in edit) applyFill(context, edit);
+      else for (let i = 0; i < edit.points.length; i++) {
+        paint(context, edit, edit.points[Math.max(0, i - 1)], edit.points[i]);
       }
     }
   }
 
-  function commit(next: Stroke[]) {
+  function commit(next: DrawingEdit[]) {
     setHistory([...history.slice(0, step + 1), next]);
     setStep(step + 1);
   }
@@ -102,6 +126,16 @@ export function DrawingStudio({ event }: { event: string }) {
     const context = event.currentTarget.getContext("2d");
     if (!context) return;
     const point = position(event);
+    if (tool === "fill") {
+      const fill = collectFill(event.currentTarget, point.x, point.y, color, guide.current);
+      if (fill) {
+        applyFill(context, fill);
+        commit([...edits, fill]);
+        setMessage(null);
+      }
+      return;
+    }
+    const erase = tool === "erase";
     const stroke = { points: [point], color, size: erase ? size * 2 : size, erase };
     event.currentTarget.setPointerCapture(event.pointerId);
     active.current = { id: event.pointerId, stroke };
@@ -125,7 +159,7 @@ export function DrawingStudio({ event }: { event: string }) {
     const { stroke } = active.current;
     active.current = null;
     setDrawing(false);
-    commit([...strokes, stroke]);
+    commit([...edits, stroke]);
   }
 
   function navigateHistory(offset: number) {
@@ -139,33 +173,40 @@ export function DrawingStudio({ event }: { event: string }) {
     if (!canvas.current || active.current || busy) return;
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setMessage({ text: "Give your character a name first.", error: true });
+      setMessage({ error: "Give your character a name first." });
       return;
     }
-    const image = exportCharacter(canvas.current);
+    const image = mode === "scan" ? scan : template ? exportHumanoid(canvas.current) : exportCharacter(canvas.current);
     if (!image) {
-      setMessage({ text: "Draw something on the paper first.", error: true });
+      setMessage({ error: mode === "scan" ? "Scan your colouring sheet first." : "Draw something on the paper first." });
       return;
     }
     setBusy(true);
     setMessage(null);
     try {
+      const rig = mode === "freehand" ? undefined : "humanoid";
       const response = await fetch("/api/events/" + event + "/characters", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmedName, image }),
+        body: JSON.stringify({ name: trimmedName, image, rig }),
       });
       if (!response.ok) {
         const error = await response.json().catch(() => null);
         throw new Error(error?.error ?? "Couldn't send your doodle. Your drawing is still here.");
       }
-      redraw([]);
-      setHistory([[]]);
-      setStep(0);
+      const { id, name: savedName, status, landmarks }: Pick<Character, "id" | "name" | "landmarks"> & { status: string } = await response.json();
+      const character: Character = { id, name: savedName, image, rig, landmarks };
+      const savedOnDevice = await saveDeviceCharacter(event, character).then(() => true, () => false);
+      if (mode === "scan") setScan("");
+      else {
+        redraw([]);
+        setHistory([[]]);
+        setStep(0);
+      }
       setName("");
-      setMessage({ text: trimmedName + " is on the way to town!", error: false });
+      setMessage({ character, status, savedOnDevice });
     } catch (error) {
-      setMessage({ text: error instanceof Error ? error.message : "Couldn't send your doodle. Try again.", error: true });
+      setMessage({ error: error instanceof Error ? error.message : "Couldn't send your doodle. Try again." });
     } finally {
       setBusy(false);
     }
@@ -184,6 +225,7 @@ export function DrawingStudio({ event }: { event: string }) {
           <div className="event-label"><span className="status-dot" /> {eventTitle(event)}</div>
           <h1>Draw something.<br /><em>Give it life.</em></h1>
           <p>Sketch a character, give it a name, and send it into the town to meet everyone else’s doodles.</p>
+          <Link href={playHref} className="button secondary studio-play-link"><Icon name="play" size={17} /> My characters</Link>
           <Image className="intro-mascot" src="/town/poppy.png" alt="" width={116} height={120} loading="eager" unoptimized />
           <span className="intro-spark" aria-hidden="true"><Icon name="spark" size={25} /></span>
         </section>
@@ -192,38 +234,51 @@ export function DrawingStudio({ event }: { event: string }) {
           <form className="card editor-card" onSubmit={submit} aria-busy={busy}>
             <div className="card-heading">
               <div><h2>Drawing board</h2><p>Draw freehand with a finger, mouse, or pen.</p></div>
-              <button className="button clear-button" type="button" disabled={!strokes.length || controlsLocked} onClick={() => {
+              {mode !== "scan" && <button className="button clear-button" type="button" disabled={!edits.length || controlsLocked} onClick={() => {
                 commit([]);
                 redraw([]);
                 setMessage(null);
-              }}><Icon name="trash" size={17} /> Clear</button>
+              }}><Icon name="trash" size={17} /> Clear</button>}
             </div>
 
+            <div className="template-selector">
+              <div className="template-options" role="group" aria-label="Drawing style">
+                <button className="button mode" type="button" aria-pressed={mode === "freehand"} disabled={controlsLocked} onClick={() => setMode("freehand")}>Freehand</button>
+                <button className="button mode" type="button" aria-pressed={template} disabled={controlsLocked} onClick={() => setMode("human")}>Human template</button>
+                <button className="button mode" type="button" aria-pressed={mode === "scan"} disabled={controlsLocked} onClick={() => setMode("scan")}>Scan paper</button>
+              </div>
+              {template && <p>Draw on or around the outline. Hats, clothes, and props move with the nearest body part.</p>}
+            </div>
+
+            {mode === "scan" && <ScanBoard image={scan} setImage={(image) => { setScan(image); setMessage(null); }} disabled={busy} />}
+            <div hidden={mode === "scan"}>
             <div className="toolbar" aria-label="Drawing tools">
               <div className="tool-group">
-                <button className="icon-button tool" type="button" aria-pressed={!erase} disabled={controlsLocked} title="Draw" aria-label="Draw" onClick={() => setErase(false)}><Icon name="pen" /></button>
-                <button className="icon-button tool" type="button" aria-pressed={erase} disabled={controlsLocked} title="Eraser" aria-label="Eraser" onClick={() => setErase(true)}><Icon name="eraser" /></button>
-              </div>
-              <div className="palette" aria-label="Ink color">
-                {colors.map(([label, value]) => (
-                  <button className="swatch" style={{ "--ink": value } as React.CSSProperties} type="button" key={value}
-                    title={label} aria-label={label} aria-pressed={color === value && !erase} disabled={controlsLocked}
-                    onClick={() => { setColor(value); setErase(false); }}>
-                    <span />
-                  </button>
-                ))}
+                <button className="icon-button tool" type="button" aria-pressed={tool === "draw"} disabled={controlsLocked} title="Draw" aria-label="Draw" onClick={() => setTool("draw")}><Icon name="pen" /></button>
+                <button className="icon-button tool" type="button" aria-pressed={tool === "fill"} disabled={controlsLocked} title="Paint bucket" aria-label="Paint bucket" onClick={() => setTool("fill")}><Icon name="bucket" /></button>
+                <button className="icon-button tool" type="button" aria-pressed={tool === "erase"} disabled={controlsLocked} title="Eraser" aria-label="Eraser" onClick={() => setTool("erase")}><Icon name="eraser" /></button>
               </div>
               <label className="brush-size">
-                <span>Size</span><input type="range" min={2} max={26} value={size} disabled={controlsLocked} onChange={(event) => setSize(Number(event.target.value))} />
+                <span>Size</span><input type="range" min={2} max={26} value={size} disabled={controlsLocked || tool === "fill"} onChange={(event) => setSize(Number(event.target.value))} />
               </label>
               <div className="tool-group history">
                 <button className="icon-button" type="button" title="Undo" aria-label="Undo" disabled={step === 0 || controlsLocked} onClick={() => navigateHistory(-1)}><Icon name="undo" /></button>
                 <button className="icon-button" type="button" title="Redo" aria-label="Redo" disabled={step === history.length - 1 || controlsLocked} onClick={() => navigateHistory(1)}><Icon name="redo" /></button>
               </div>
+              <div className="palette" role="group" aria-label="Ink color">
+                {colors.map(([label, value]) => (
+                  <button className="swatch" style={{ "--ink": value } as React.CSSProperties} type="button" key={value}
+                    title={label} aria-label={label} aria-pressed={color === value && tool !== "erase"} disabled={controlsLocked}
+                    onClick={() => { setColor(value); if (tool === "erase") setTool("draw"); }}>
+                    <span />
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="paper">
-              {!strokes.length && !drawing && (
+              {template && <canvas className="template-guide" ref={guide} width={canvasWidth} height={canvasHeight} aria-hidden="true" />}
+              {!template && !edits.length && !drawing && (
                 <div className="canvas-hint" aria-hidden="true">
                   <Icon name="pen" size={29} /><span>Start doodling here</span>
                 </div>
@@ -231,6 +286,7 @@ export function DrawingStudio({ event }: { event: string }) {
               <canvas ref={canvas} width={canvasWidth} height={canvasHeight} aria-label="Freehand drawing canvas"
                 onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
                 onPointerCancel={finish} onLostPointerCapture={finish} />
+            </div>
             </div>
 
             <div className="submit-row">
@@ -241,9 +297,22 @@ export function DrawingStudio({ event }: { event: string }) {
                 <Icon name="spark" /> {busy ? "Sending…" : "Send to town"}
               </button>
             </div>
-            {message && <p className={message.error ? "feedback error" : "feedback"} role={message.error ? "alert" : "status"}>
-              {message.text} {!message.error && <Link href={screenHref}>See the town <Icon name="external" size={14} /></Link>}
-            </p>}
+            {message && "error" in message && <p className="feedback error" role="alert">{message.error}</p>}
+            {message && "character" in message && (
+              <div className="arrival-confirmation" ref={confirmation}>
+                <Image className="arrival-thumbnail" src={message.character.image} alt="" width={58} height={58} unoptimized />
+                <div className="arrival-copy" role="status">
+                  <strong>{message.character.name} {message.status === "approved" ? "is in town!"
+                    : message.status === "rejected" ? "wasn’t added to the town." : "was sent for review."}</strong>
+                  {!message.savedOnDevice && <small>Browser storage is unavailable. This character could not be saved to My characters.</small>}
+                </div>
+                {message.savedOnDevice && (
+                  <Link className="button arrival-link" href={playHref + "?character=" + encodeURIComponent(message.character.id)}>
+                    Play my character <Icon name="arrow" size={17} />
+                  </Link>
+                )}
+              </div>
+            )}
           </form>
 
           <aside className="studio-sidebar" aria-label="About the town">

@@ -24,13 +24,18 @@ Each event has its own drawing page and screen, scoped to that event's submissio
 | View | Example route | What happens there |
 | --- | --- | --- |
 | Drawing page | `/events/school-fair` | Participants draw, name, and submit a character. |
-| Event screen | `/events/school-fair/screen` | A projector or large display shows the shared town, automatic close-ups, and characters selected by the host. |
+| Printable sheet | `/coloring` | Participants print and colour the human template. In the drawing studio, they choose Scan paper and select the four marks in their photo. |
+| My characters | `/events/school-fair/play` | Participants switch between characters saved in this browser, walk around town, and set a dialogue bubble for each character. |
+| Event screen | `/events/school-fair/screen` | A projector or large display shows the shared town with an always-visible join QR and a fullscreen button. |
+| Host controls | `/events/school-fair/admin` | The host signs in, sets the automatic close-up interval, and chooses Auto, Wide, or a character to follow. |
 
 ## First milestone
 
 Two attendees can join the same event from separate phones, draw and name their characters, and see both walking and interacting on the shared screen. The camera automatically shows a close-up with their names and activity before returning to a wider view. The host can pick either character to follow and return the screen to automatic mode. The first walk and interaction should work with freehand drawings, including drawings without obvious limbs.
 
-The local prototype implements freehand cutouts, one built-in town, QR joining, character names, and the projector camera controls. For trusted local testing, submitted doodles appear immediately and persist on the local server. [Local testing instructions](README.md)
+The local prototype supports freehand cutouts and a jointed human template. Props outside the outline move with the nearest body part or the part they touch. SQLite stores the admin credentials, camera settings, submissions, and review decisions. The host can review flagged drawings before they reach the projector. The projector and host pages receive live updates over Server-Sent Events. [Local testing instructions](README.md)
+
+Scans use the same human rig and moderation flow as on-screen drawings. The play view includes approved residents from the event stream. It saves each device’s characters and dialogue in IndexedDB. Movement, dialogue, and previews of pending drawings stay in that browser. The projector keeps its own autonomous animation and displays approved drawings.
 
 ## Proposed first version and stack
 

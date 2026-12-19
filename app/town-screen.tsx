@@ -1,140 +1,108 @@
 ﻿"use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { eventTitle, townFriends, type Character } from "./events";
 import { JoinButton } from "./join-button";
-import { playTown, townHeight, townWidth, type CameraMode, type TownControls } from "./town-animation";
-import { Header, Icon } from "./ui";
+import { defaultScreenSettings, type ScreenSettings } from "./screen-settings";
+import { playTown, townHeight, townWidth } from "./town-animation";
+import type { TownMessage } from "./town-live";
+import { Icon } from "./ui";
 
-export function TownScreen({ event }: { event: string }) {
+export function TownScreen({ event, initialFocus, joinOrigin }: { event: string; initialFocus: string; joinOrigin?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const projector = useRef<HTMLElement>(null);
-  const charactersRef = useRef(townFriends);
-  const controls = useRef<TownControls>({ mode: "auto", selected: "", paused: false });
-  const [characters, setCharacters] = useState(townFriends);
-  const [mode, setMode] = useState<CameraMode>("auto");
-  const [selected, setSelected] = useState("");
-  const [paused, setPaused] = useState(false);
+  const characters = useRef(townFriends);
+  const town = useRef<ReturnType<typeof playTown>>(null);
+  const controls = useRef<ScreenSettings>(defaultScreenSettings);
+  const [camera, setCamera] = useState<ScreenSettings>(defaultScreenSettings);
+  const [followedName, setFollowedName] = useState("");
   const [connected, setConnected] = useState<boolean>();
-  const [fullscreenMessage, setFullscreenMessage] = useState("");
+  const [fullscreen, setFullscreen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [welcome, setWelcome] = useState<Character | null>(null);
 
   useEffect(() => {
     if (!canvas.current) return;
-    return playTown(canvas.current, () => charactersRef.current, () => controls.current);
+    const animation = playTown(canvas.current, () => controls.current, setWelcome);
+    town.current = animation;
+    animation?.update(characters.current, false);
+    return () => {
+      town.current = null;
+      animation?.dispose();
+    };
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    let etag = "";
-    let next: number | undefined;
-    const refresh = async () => {
-      try {
-        const response = await fetch("/api/events/" + event + "/characters", {
-          signal: controller.signal,
-          cache: "no-store",
-          headers: etag ? { "If-None-Match": etag } : undefined,
-        });
-        if (response.status !== 304) {
-          if (!response.ok) throw new Error("Town request failed");
-          const submissions: Character[] = await response.json();
-          if (controller.signal.aborted) return;
-          etag = response.headers.get("ETag") ?? "";
-          const updated = [...townFriends, ...submissions];
-          charactersRef.current = updated;
-          setCharacters(updated);
-          const target = controls.current.selected;
-          if (target && !updated.some(({ id }) => id === target)) {
-            controls.current = { ...controls.current, mode: "auto", selected: "" };
-            setMode("auto");
-            setSelected("");
-          }
+    const update = () => setFullscreen(document.fullscreenElement === projector.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+
+  useEffect(() => {
+    const source = new EventSource("/api/events/" + event + "/live");
+    let shared = defaultScreenSettings;
+    source.onmessage = ({ data }: MessageEvent<string>) => {
+      const message: TownMessage = JSON.parse(data);
+      if (message.type === "snapshot") {
+        characters.current = [...townFriends, ...message.characters];
+        town.current?.update(characters.current, false);
+        shared = message.settings;
+      } else if (message.type === "character") {
+        const submitted = characters.current.slice(townFriends.length);
+        if (!submitted.some(({ id }) => id === message.character.id)) {
+          characters.current = [...townFriends, ...submitted.slice(-29), message.character];
+          town.current?.update(characters.current, true);
         }
-        setConnected(true);
-      } catch {
-        if (!controller.signal.aborted) setConnected(false);
-      } finally {
-        if (!controller.signal.aborted) next = window.setTimeout(refresh, 2000);
+      } else if (message.type === "settings") {
+        shared = message.settings;
       }
-    };
-    void refresh();
-    return () => {
-      controller.abort();
-      window.clearTimeout(next);
-    };
-  }, [event]);
 
-  function changeCamera(nextMode: CameraMode, nextSelected = "") {
-    controls.current = { ...controls.current, mode: nextMode, selected: nextSelected };
-    setMode(nextMode);
-    setSelected(nextSelected);
-  }
+      const selected = initialFocus || shared.selected;
+      const target = characters.current.find(({ id }) => id === selected);
+      const settings = initialFocus
+        ? { ...shared, paused: false, mode: target ? "follow" as const : "auto" as const, selected: target?.id ?? "" }
+        : selected && !target ? { ...shared, mode: "auto" as const, selected: "" } : shared;
 
-  function togglePause() {
-    controls.current = { ...controls.current, paused: !paused };
-    setPaused(!paused);
-  }
+      controls.current = settings;
+      setCamera(settings);
+      setFollowedName(target?.name ?? "");
+      setConnected(true);
+    };
+    source.onerror = () => setConnected(false);
+    return () => source.close();
+  }, [event, initialFocus]);
 
   async function toggleFullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else if (projector.current?.requestFullscreen) await projector.current.requestFullscreen();
       else throw new Error("Fullscreen unavailable");
-      setFullscreenMessage("");
+      setNotice("");
     } catch {
-      setFullscreenMessage("Fullscreen isn’t available in this browser.");
+      setNotice("Fullscreen isn’t available in this browser.");
     }
   }
 
   return (
-    <>
-      <Header>
-        <JoinButton event={event} />
-        <Link href={"/events/" + event} className="button secondary"><Icon name="pen" /> <span>Draw a doodle</span></Link>
-      </Header>
-      <main className="screen-page page-shell">
-        <div className="screen-heading">
-          <div>
-            <div className="event-label"><span className="status-dot" /> Event screen</div>
-            <h1>{eventTitle(event)}</h1>
-            <p>Meet the characters living in this town.</p>
-          </div>
-          <div className="connection" aria-live="polite">
-            <span className="status-dot" data-offline={connected === false} />
-            {connected === undefined ? "Connecting" : connected ? "Live updates" : "Reconnecting"}
-          </div>
+    <main className="projector-view" ref={projector} aria-label={eventTitle(event) + " town screen"} data-camera-mode={camera.mode}>
+      <canvas ref={canvas} className="projector-canvas" width={townWidth} height={townHeight}
+        aria-label="Animated town with strolling doodle characters" />
+      <button className="button projector-fullscreen" type="button" onClick={toggleFullscreen}>
+        <Icon name="expand" /> {fullscreen ? "Exit fullscreen" : "Fullscreen"}
+      </button>
+      <div className="projector-join"><JoinButton event={event} projector joinOrigin={joinOrigin} /></div>
+      {welcome && (
+        <div className="welcome-banner">
+          <Icon name="spark" size={20} />
+          <div role="status"><span>New in town</span><strong>{welcome.name}</strong></div>
         </div>
-
-        <section className="projector card" ref={projector} aria-label="Town projector">
-          <div className="world-frame">
-            <canvas ref={canvas} className="world" width={townWidth} height={townHeight} aria-label="Animated town with strolling doodle characters" />
-            <div className="world-status"><span className="status-dot" /> {characters.length} {characters.length === 1 ? "character" : "characters"} in town</div>
-            {paused && <div className="pause-status">Town paused</div>}
-          </div>
-          <div className="camera-bar" aria-label="Host camera controls">
-            <div className="camera-modes">
-              <button type="button" className="button mode" aria-pressed={mode === "auto"} onClick={() => changeCamera("auto")}><Icon name="spark" /> Auto camera</button>
-              <button type="button" className="button mode" aria-pressed={mode === "wide"} onClick={() => changeCamera("wide")}><Icon name="expand" /> Wide view</button>
-            </div>
-            <label className="follow-control"><Icon name="focus" />
-              <select aria-label="Follow a character" value={selected} onChange={(eventObject) => {
-                const id = eventObject.target.value;
-                changeCamera(id ? "follow" : "auto", id);
-              }}>
-                <option value="">Follow a character</option>
-                {[...characters].sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name }) => (
-                  <option value={id} key={id}>{name}</option>
-                ))}
-              </select>
-            </label>
-            <div className="camera-actions">
-              <button type="button" className="icon-button" aria-label={paused ? "Resume town" : "Pause town"} title={paused ? "Resume town" : "Pause town"} onClick={togglePause}><Icon name={paused ? "play" : "pause"} /></button>
-              <button type="button" className="icon-button" aria-label="Toggle fullscreen" title="Toggle fullscreen" onClick={toggleFullscreen}><Icon name="screen" /></button>
-            </div>
-          </div>
-        </section>
-        <p className="screen-note" role="status">{fullscreenMessage || "Host controls let you spotlight a character or return to the whole town."}</p>
-      </main>
-    </>
+      )}
+      {(camera.paused || connected === false || notice) && (
+        <p className="projector-notice" role="status">{notice || (connected === false ? "Reconnecting…" : "Town paused")}</p>
+      )}
+      <p className="sr-only" role="status">
+        {followedName ? "Following " + followedName + "." : initialFocus && connected ? "That character is out of view." : ""}
+      </p>
+    </main>
   );
 }

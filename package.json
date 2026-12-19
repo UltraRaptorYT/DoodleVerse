@@ -2,11 +2,14 @@
   "name": "doodleverse",
   "version": "0.1.0",
   "private": true,
+  "workspaces": ["cloudflare"],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "cloudflare:types": "node node_modules/cf/bin/cf workers types --config cloudflare/cloudflare.config.ts --output cloudflare/worker-env.d.ts",
+    "cloudflare:check": "bun run cloudflare:types && tsc -p cloudflare/tsconfig.json"
   },
   "dependencies": {
     "next": "16.5.3",
@@ -16,10 +19,11 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "24",
     "@types/qrcode": "1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "cf": "1.2.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
