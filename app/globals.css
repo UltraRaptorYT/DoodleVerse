@@ -147,31 +147,59 @@ a { color: inherit; }
 .tool-group { display: flex; align-items: center; gap: 2px; }
 .tool[aria-pressed="true"] { color: var(--purple); background: var(--lilac); border-color: #e3d5f6; }
 .drawing-options { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.ink-picker { position: relative; }
-.ink-picker::before {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset-inline-start: 10px;
-  top: 50%;
-  translate: 0 -50%;
-  width: 15px;
-  height: 15px;
+.ink-label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.ink-swatch {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
-  background: var(--selected-ink);
-  border: 1px solid #30284130;
-  pointer-events: none;
+  border: 1px solid #30284145;
 }
-.ink-picker select {
-  width: 108px;
+.ink-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 120px;
   min-height: 44px;
-  padding-inline: 31px 5px;
+  padding: 0 9px;
   border: 1px solid var(--edge);
   border-radius: 9px;
   background: var(--paper);
   color: var(--ink);
-  font-size: 16px;
+  font: 600 14px var(--sans);
+  cursor: pointer;
 }
+.ink-trigger:disabled { cursor: default; opacity: .55; }
+.ink-trigger[data-state="open"] { border-color: #bba5d9; }
+.ink-trigger[data-state="open"] > svg, .ink-scroll.up svg { rotate: 180deg; }
+.ink-menu {
+  z-index: 20;
+  width: max(164px, var(--radix-select-trigger-width));
+  max-height: min(350px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 8px 26px #30284126;
+}
+.ink-options { padding: 5px; overscroll-behavior: contain; }
+.ink-option {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ink-option[data-state="checked"] { color: var(--purple); font-weight: 700; }
+.ink-option[data-highlighted] { outline: none; background: var(--lilac); }
+.ink-selected { display: inline-flex; }
+.ink-scroll { display: grid; min-height: 20px; place-items: center; color: var(--muted); background: var(--paper); }
 .brush-size { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
 .brush-size input { width: clamp(55px, 10vw, 110px); min-height: 44px; min-width: 0; margin: 0; accent-color: var(--purple); }
 .brush-value { min-width: 2.5ch; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }

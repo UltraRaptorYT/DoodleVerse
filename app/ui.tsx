@@ -19,6 +19,7 @@ const paths = {
   pause: "M9 5v14m6-14v14",
   play: "m8 5 12 7-12 7V5Z",
   check: "m5 12 4 4L19 6",
+  chevronDown: "m6 9 6 6 6-6",
 } as const;
 
 export function Icon({ name, size = 19, paint }: { name: keyof typeof paths; size?: number; paint?: string }) {

@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from "react";
+import * as Select from "@radix-ui/react-select";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { applyFill, collectFill, type Fill } from "./bucket-fill";
 import { drawingHeight, eventTitle, maxImageSide, maxNameLength, type Character } from "./events";
 import { drawHumanoidGuide, exportHumanoid } from "./humanoid-rig";
@@ -261,16 +262,32 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
               <button className="icon-button" type="button" title="Redo" aria-label="Redo" disabled={step === history.length - 1 || controlsLocked} onClick={() => navigateHistory(1)}><Icon name="redo" /></button>
             </div>
             <div className="drawing-options">
-              <label className="ink-picker" style={{ "--selected-ink": color } as CSSProperties}>
-                <span className="sr-only">Color</span>
-                <select value={color} disabled={controlsLocked} onChange={(event) => {
-                  setColor(event.target.value);
-                  if (tool === "erase") setTool("draw");
-                  previewTool();
-                }}>
-                  {colors.map(([label, value]) => <option value={value} key={value}>{label}</option>)}
-                </select>
-              </label>
+              <Select.Root value={color} disabled={controlsLocked} onValueChange={(value) => {
+                setColor(value);
+                if (tool === "erase") setTool("draw");
+                previewTool();
+              }}>
+                <Select.Trigger className="ink-trigger" aria-label="Color">
+                  <Select.Value />
+                  <Select.Icon asChild><Icon name="chevronDown" size={15} /></Select.Icon>
+                </Select.Trigger>
+                <Select.Portal>
+                  <Select.Content className="ink-menu" position="popper" align="start" sideOffset={6} collisionPadding={10}>
+                    <Select.ScrollUpButton className="ink-scroll up"><Icon name="chevronDown" size={15} /></Select.ScrollUpButton>
+                    <Select.Viewport className="ink-options">
+                      {colors.map(([label, value]) => (
+                        <Select.Item className="ink-option" key={value} value={value} textValue={label}>
+                          <Select.ItemText>
+                            <span className="ink-label"><span className="ink-swatch" style={{ backgroundColor: value }} aria-hidden="true" />{label}</span>
+                          </Select.ItemText>
+                          <Select.ItemIndicator className="ink-selected"><Icon name="check" size={16} /></Select.ItemIndicator>
+                        </Select.Item>
+                      ))}
+                    </Select.Viewport>
+                    <Select.ScrollDownButton className="ink-scroll"><Icon name="chevronDown" size={15} /></Select.ScrollDownButton>
+                  </Select.Content>
+                </Select.Portal>
+              </Select.Root>
               <label className="brush-size">
                 <span>Size</span>
                 <input type="range" min={2} max={26} value={size} aria-valuetext={`${brushDiameter} pixels`} disabled={controlsLocked || tool === "fill"} onChange={(event) => {
