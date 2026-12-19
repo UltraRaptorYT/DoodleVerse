@@ -1,14 +1,14 @@
 ﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
-import { eventTitle, townFriends, type Character } from "./events";
+import { townFriends, type Character } from "./events";
 import { JoinButton } from "./join-button";
 import { defaultScreenSettings, type ScreenSettings } from "./screen-settings";
 import { playTown, townHeight, townWidth } from "./town-animation";
 import type { TownMessage } from "./town-live";
 import { Icon } from "./ui";
 
-export function TownScreen({ event, initialFocus, joinOrigin }: { event: string; initialFocus: string; joinOrigin?: string }) {
+export function TownScreen({ event, title, initialFocus, joinOrigin }: { event: string; title: string; initialFocus: string; joinOrigin?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const projector = useRef<HTMLElement>(null);
   const characters = useRef(townFriends);
@@ -84,7 +84,7 @@ export function TownScreen({ event, initialFocus, joinOrigin }: { event: string;
   }
 
   return (
-    <main className="projector-view" ref={projector} aria-label={eventTitle(event) + " town screen"} data-camera-mode={camera.mode}>
+    <main className="projector-view" ref={projector} aria-label={title + " town screen"} data-camera-mode={camera.mode}>
       <canvas ref={canvas} className="projector-canvas" width={townWidth} height={townHeight}
         aria-label="Animated town with strolling doodle characters" />
       <button className="button projector-fullscreen" type="button" onClick={toggleFullscreen}>

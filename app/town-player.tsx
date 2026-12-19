@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { listDeviceCharacters, saveDeviceCharacter, type DeviceCharacter } from "./device-characters";
-import { eventTitle, townFriends, type Character } from "./events";
+import { townFriends, type Character } from "./events";
 import { defaultScreenSettings } from "./screen-settings";
 import { playTown, townHeight, townWidth } from "./town-animation";
 import type { TownMessage } from "./town-live";
@@ -16,7 +16,7 @@ const directions = [
   { name: "Right", arrow: "→", key: "ArrowRight", x: 1, y: 0 },
 ];
 
-export function TownPlayer({ event, initialCharacter }: { event: string; initialCharacter: string }) {
+export function TownPlayer({ event, title, initialCharacter }: { event: string; title: string; initialCharacter: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const animation = useRef<ReturnType<typeof playTown>>(null);
   const device = useRef<DeviceCharacter[]>([]);
@@ -29,7 +29,7 @@ export function TownPlayer({ event, initialCharacter }: { event: string; initial
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [offline, setOffline] = useState(false);
-  const studioHref = "/events/" + event;
+  const studioHref = "/" + event + "/doodle";
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -137,7 +137,7 @@ export function TownPlayer({ event, initialCharacter }: { event: string; initial
     <>
       <Header><Link className="button secondary" href={studioHref}>Create a character</Link></Header>
       <main className="player-page page-shell">
-        <p className="event-label">{eventTitle(event)}</p>
+        <p className="event-label">{title}</p>
         <h1>My characters</h1>
         {roster?.length ? <label className="player-select">Character
           <select value={selected} disabled={busy} onChange={(eventObject) => select(eventObject.target.value)}>

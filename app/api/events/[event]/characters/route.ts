@@ -1,6 +1,7 @@
 import { cloudBackend } from "../../../../server/cloud-backend";
 import { createHash, randomUUID } from "node:crypto";
-import { isEventSlug, type Character } from "../../../../events";
+import type { Character } from "../../../../events";
+import { findLocalEvent } from "../../../../server/town-events";
 import { screenDoodle } from "../../../../server/screen-doodle";
 import { decideSubmission, latestCharacters, legacyCharacters, saveSubmission, submissionStatus } from "../../../../server/submissions";
 
@@ -11,7 +12,7 @@ export async function GET(request: Request, context: RouteContext<"/api/events/[
   if (remote) return remote;
 
   const { event } = await context.params;
-  if (!isEventSlug(event)) return Response.json({ error: "Event not found." }, { status: 404 });
+  if (!await findLocalEvent(event)) return Response.json({ error: "Event not found." }, { status: 404 });
 
   const characters = latestCharacters(event, await legacyCharacters(event));
   const etag = '"' + createHash("sha256").update(characters.map(({ id }) => id).join(",")).digest("hex") + '"';
@@ -26,7 +27,7 @@ export async function POST(request: Request, context: RouteContext<"/api/events/
   if (remote) return remote;
 
   const { event } = await context.params;
-  if (!isEventSlug(event)) return Response.json({ error: "Event not found." }, { status: 404 });
+  if (!await findLocalEvent(event)) return Response.json({ error: "Event not found." }, { status: 404 });
 
   const submission = await readSubmission(request).catch(() => null);
   if (!submission) return Response.json({ error: "Send a character name and a smaller drawing." }, { status: 400 });

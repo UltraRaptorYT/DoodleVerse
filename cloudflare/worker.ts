@@ -1,15 +1,29 @@
 ﻿import { backendTokenHeader } from "../app/cloud-protocol";
-import { isEventSlug } from "../app/events";
+import { isEventSlug, parseTownEvent } from "../app/events";
+import { readJsonBody } from "../app/server/read-submission";
 import { TownRoom } from "./town-room";
-import { hash, hostSession, isHost, matchesSecret, privateHeaders, sessionToken } from "./host-auth";
-import { latestCharacters, readCamera } from "./town-store";
+import { hash, hostSession, isHost, matchesSecret, privateHeaders, sameOrigin, sessionToken } from "./host-auth";
+import { getTownEvent, getTownEvents, latestCharacters, readCamera } from "./town-store";
 
 export { TownRoom };
+
+async function manageEvents(request: Request, env: Env) {
+  if (request.method !== "GET" && request.method !== "POST") return new Response(null, { status: 405 });
+  if ((request.method === "POST" && !sameOrigin(request)) || !await isHost(env, sessionToken(request))) {
+    return Response.json({ error: "Sign in to manage events." }, { status: 401, headers: privateHeaders });
+  }
+  if (request.method === "GET") return Response.json(await getTownEvents(env.DB), { headers: privateHeaders });
+  const event = parseTownEvent(await readJsonBody(request, 2048).catch(() => null));
+  if (!event) return Response.json({ error: "Enter an event name and an available ID using lowercase letters, numbers, or hyphens." }, { status: 400, headers: privateHeaders });
+  const created = await env.DB.prepare("INSERT OR IGNORE INTO town_events VALUES (?, ?, ?)").bind(event.id, event.name, Date.now()).run();
+  if (created.meta.changes !== 1) return Response.json({ error: "That event ID is already in use." }, { status: 409, headers: privateHeaders });
+  return Response.json(event, { status: 201, headers: privateHeaders });
+}
 
 async function getArtwork(request: Request, env: Env, event: string, id: string) {
   const item = await env.DB.prepare("SELECT image_key, status FROM doodle_submissions WHERE event = ? AND id = ?")
     .bind(event, id).first<{ image_key: string; status: string }>();
-  if (!item || (item.status !== "approved" && !await isHost(env.DB, sessionToken(request)))) {
+  if (!item || (item.status !== "approved" && !await isHost(env, sessionToken(request)))) {
     return new Response(null, { status: 404, headers: privateHeaders });
   }
   const object = await env.ARTWORK.get(item.image_key);
@@ -27,6 +41,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/api/admin/session") return await hostSession(request, env);
+      if (url.pathname === "/api/admin/events") return await manageEvents(request, env);
       const [, api, events, event, action, asset, rest] = url.pathname.split("/");
       if (api !== "api" || events !== "events" || !event || !isEventSlug(event) || !action || rest !== undefined) {
         return new Response(null, { status: 404 });
@@ -35,6 +50,9 @@ export default {
         return action === "artwork" && /^[\da-f-]{36}$/.test(asset) && request.method === "GET"
           ? await getArtwork(request, env, event, asset) : new Response(null, { status: 404 });
       }
+      const town = await getTownEvent(env.DB, event);
+      if (!town) return new Response(null, { status: 404, headers: privateHeaders });
+      if (action === "info" && request.method === "GET") return Response.json(town, { headers: privateHeaders });
       if (action === "characters" && request.method === "GET") {
         const characters = await latestCharacters(env.DB, event);
         const etag = '"' + hash(characters.map(({ id }) => id).join(",")) + '"';

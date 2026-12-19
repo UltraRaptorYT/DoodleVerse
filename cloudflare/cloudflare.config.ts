@@ -14,7 +14,7 @@ export default defineConfig({
       DB: bindings.d1({ id: "dce03757-f169-42c7-b324-20c5fc5b3b18", name: "doodleverse" }),
       ARTWORK: bindings.r2({ name: "doodleverse-artwork" }),
       BACKEND_TOKEN: bindings.secret(),
-      ADMIN_SETUP_KEY: bindings.secret(),
+      ADMIN_PASSWORD: bindings.secret(),
       SOCLAAS_API_KEY: bindings.secret(),
       SOCLAAS_BASE_URL: bindings.text("https://soclaas-api.comp.nus.edu.sg/v1"),
       SOCLAAS_VISION_MODEL: bindings.text("qwen4:35b"),

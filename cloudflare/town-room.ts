@@ -80,7 +80,7 @@ export class TownRoom extends DurableObject<Env> {
   }
 
   async moderate(event: string, request: Request) {
-    if (!sameOrigin(request) || !await isHost(this.env.DB, sessionToken(request))) {
+    if (!sameOrigin(request) || !await isHost(this.env, sessionToken(request))) {
       return Response.json({ error: "Sign in to review drawings." }, { status: 401 });
     }
     const body = await readJsonBody(request, 4096).catch(() => null);
@@ -94,7 +94,7 @@ export class TownRoom extends DurableObject<Env> {
   }
 
   async setCamera(event: string, request: Request) {
-    if (!sameOrigin(request) || !await isHost(this.env.DB, sessionToken(request))) {
+    if (!sameOrigin(request) || !await isHost(this.env, sessionToken(request))) {
       return Response.json({ error: "Sign in to change screen settings." }, { status: 401 });
     }
     const settings = parseScreenSettings(await readJsonBody(request, 4096).catch(() => null));
@@ -110,7 +110,7 @@ export class TownRoom extends DurableObject<Env> {
   }
 
   async streamTown(event: string, host: boolean, token: string | undefined, lastId: string | null) {
-    if (host && !await isHost(this.env.DB, token)) return new Response(null, { status: 401 });
+    if (host && !await isHost(this.env, token)) return new Response(null, { status: 401 });
     return this.serialize(async () => {
       const current = await latestSequence(this.env.DB, event);
       const snapshot: TownMessage = {
@@ -152,7 +152,7 @@ export class TownRoom extends DurableObject<Env> {
                 return;
               }
               privateDelivery = privateDelivery
-                .then(async () => { if (await isHost(this.env.DB, token)) send(update); else stop(); })
+                .then(async () => { if (await isHost(this.env, token)) send(update); else stop(); })
                 .catch(stop);
               this.ctx.waitUntil(privateDelivery);
             },

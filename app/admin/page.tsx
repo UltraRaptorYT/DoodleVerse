@@ -1,6 +1,7 @@
-﻿import { redirect } from "next/navigation";
-import { defaultEvent } from "../events";
+﻿import { EventAdmin } from "../event-admin";
+
+export const metadata = { title: "Manage events | DoodleVerse", robots: { index: false, follow: false } };
 
 export default function Page() {
-  redirect("/events/" + defaultEvent + "/admin");
+  return <EventAdmin />;
 }

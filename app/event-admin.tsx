@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useState, type FormEvent } from "react";
-import { eventTitle, townFriends, type Character } from "./events";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { townFriends, type Character, type TownEvent } from "./events";
+import { EventDashboard } from "./event-dashboard";
 import { defaultScreenSettings, maxAutoInterval, minAutoInterval, type ScreenSettings } from "./screen-settings";
 import type { ReviewItem, TownMessage } from "./town-live";
 import { Header, Icon } from "./ui";
@@ -14,24 +15,24 @@ async function responseError(response: Response, fallback: string) {
   return (await response.json().catch(() => null))?.error ?? fallback;
 }
 
-export function EventAdmin({ event }: { event: string }) {
+export function EventAdmin({ town }: { town?: TownEvent }) {
   const [session, setSession] = useState<Session>();
   const [password, setPassword] = useState("");
-  const [setupKey, setSetupKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const expire = useCallback(() => setSession((current) => ({ ...current, configured: true, authenticated: false })), []);
 
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/admin/session", { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
-        if (!response.ok) throw new Error("Couldn’t load admin access.");
+        if (!response.ok) throw new Error(await responseError(response, "Couldn’t load admin access."));
         const status: Session = await response.json();
         if (!controller.signal.aborted) setSession(status);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setError("Couldn’t load admin access.");
+      .catch((failure) => {
+        if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Couldn’t load admin access.");
       });
     return () => controller.abort();
   }, [loadAttempt]);
@@ -44,12 +45,11 @@ export function EventAdmin({ event }: { event: string }) {
       const response = await fetch("/api/admin/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password, setupKey: setupKey.trim() }),
+        body: JSON.stringify({ password }),
       });
       if (!response.ok) throw new Error(await responseError(response, "Couldn’t sign in."));
       setSession(await response.json());
       setPassword("");
-      setSetupKey("");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Couldn’t sign in.");
     } finally {
@@ -74,35 +74,31 @@ export function EventAdmin({ event }: { event: string }) {
   return (
     <>
       <Header>
-        <Link href={"/events/" + event + "/screen"} className="button secondary"><Icon name="screen" /> Town screen</Link>
+        {town && <><Link href="/admin" className="button secondary admin-events-link">All events</Link><Link href={`/${town.id}/screen`} className="button secondary"><Icon name="screen" /> Screen</Link></>}
         {session?.authenticated && <button type="button" className="button secondary" disabled={busy} onClick={signOut}>Sign out</button>}
       </Header>
       <main className="admin-page page-shell">
         <div className="admin-heading">
-          <div className="event-label">{eventTitle(event)}</div>
-          <h1>Host controls</h1>
-          <p>Manage what the audience sees on the town screen.</p>
+          {town && <div className="event-label">{town.name}</div>}
+          <h1>{town ? "Host controls" : "Manage events"}</h1>
+          <p>{town ? "Manage what the audience sees on the town screen." : "Create an event and open its drawing page, screen, or host controls."}</p>
         </div>
-        {session?.authenticated ? <CameraSettings event={event} expire={() => setSession({ configured: true, authenticated: false })} />
-          : session ? (
+        {session?.authenticated ? (town ? <CameraSettings event={town.id} expire={expire} /> : <EventDashboard expire={expire} />)
+          : session?.configured ? (
             <form className="admin-card card" onSubmit={authenticate}>
-              <h2>{session.configured ? "Sign in" : "Set up admin access"}</h2>
-              {!session.configured && <p>Copy the setup key from <code>{session.cloud
-                ? ".doodleverse/cloudflare-admin-setup-key" : ".doodleverse/admin-setup-key"}</code> on the computer used for setup. Then choose the host password.</p>}
-              {!session.configured && (
-                <label>Setup key
-                  <input autoComplete="off" value={setupKey} required onChange={(e) => setSetupKey(e.target.value)} />
-                </label>
-              )}
+              <h2>Sign in</h2>
               <label>Password
-                <input type="password" autoComplete={session.configured ? "current-password" : "new-password"}
+                <input type="password" autoComplete="current-password"
                   minLength={10} maxLength={128} value={password} required onChange={(e) => setPassword(e.target.value)} />
               </label>
-              {!session.configured && <small>Use at least 10 characters. This password unlocks host controls for all events on this server.</small>}
-              <button type="submit" className="button primary" disabled={busy}>
-                {busy ? "Checking…" : session.configured ? "Sign in" : "Set password"}
-              </button>
+              <button type="submit" className="button primary" disabled={busy}>{busy ? "Checking…" : "Sign in"}</button>
             </form>
+          ) : session ? (
+            <section className="admin-card card">
+              <h2>Host password required</h2>
+              <p>Set <code>ADMIN_PASSWORD</code> to a password of at least 10 characters in {session.cloud ? "your Cloudflare Worker’s secrets" : <code>.env.local</code>}.</p>
+              <button type="button" className="button secondary" onClick={() => setLoadAttempt(loadAttempt + 1)}>Check again</button>
+            </section>
           ) : !error ? <p role="status">Loading host controls…</p> : (
             <button type="button" className="button secondary" onClick={() => { setError(""); setLoadAttempt(loadAttempt + 1); }}>Try again</button>
           )}

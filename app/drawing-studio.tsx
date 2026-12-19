@@ -66,7 +66,7 @@ function exportCharacter(canvas: HTMLCanvasElement) {
   return artwork.toDataURL("image/png");
 }
 
-export function DrawingStudio({ event }: { event: string }) {
+export function DrawingStudio({ event, title = eventTitle(event), joinOrigin }: { event: string; title?: string; joinOrigin?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const guide = useRef<HTMLCanvasElement>(null);
   const confirmation = useRef<HTMLDivElement>(null);
@@ -83,8 +83,8 @@ export function DrawingStudio({ event }: { event: string }) {
   const [drawing, setDrawing] = useState(false);
   const [message, setMessage] = useState<Feedback | null>(null);
   const edits = history[step];
-  const screenHref = "/events/" + event + "/screen";
-  const playHref = "/events/" + event + "/play";
+  const screenHref = "/" + event + "/screen";
+  const playHref = "/" + event + "/play";
   const template = mode === "human";
 
   useEffect(() => {
@@ -217,12 +217,12 @@ export function DrawingStudio({ event }: { event: string }) {
   return (
     <>
       <Header>
-        <JoinButton event={event} />
+        <JoinButton event={event} joinOrigin={joinOrigin} />
         <Link href={screenHref} className="button secondary"><Icon name="screen" /> <span>Town screen</span></Link>
       </Header>
       <main className="studio page-shell">
         <section className="intro">
-          <div className="event-label"><span className="status-dot" /> {eventTitle(event)}</div>
+          <div className="event-label"><span className="status-dot" /> {title}</div>
           <h1>Draw something.<br /><em>Give it life.</em></h1>
           <p>Sketch a character, give it a name, and send it into the town to meet everyone else’s doodles.</p>
           <Link href={playHref} className="button secondary studio-play-link"><Icon name="play" size={17} /> My characters</Link>

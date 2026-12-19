@@ -1,10 +1,10 @@
 import { backendTokenHeader, frontendOriginHeader } from "../cloud-protocol";
 
 export async function cloudBackend(request: Request) {
-  const origin = process.env.DOODLEVERSE_CLOUD_ORIGIN;
-  const token = process.env.DOODLEVERSE_BACKEND_TOKEN;
-  if (!origin && !token) return null;
-  if (!origin || !token) return Response.json({ error: "The Cloudflare backend is not configured." }, { status: 503 });
+  const origin = process.env.CLOUD_ORIGIN?.trim() || process.env.DOODLEVERSE_CLOUD_ORIGIN?.trim();
+  const token = process.env.BACKEND_TOKEN?.trim() || process.env.DOODLEVERSE_BACKEND_TOKEN?.trim();
+  if (!origin && !token && process.env.VERCEL !== "1") return null;
+  if (!origin || !token) return Response.json({ error: "Set CLOUD_ORIGIN and BACKEND_TOKEN to connect the Cloudflare backend." }, { status: 503 });
 
   const incoming = new URL(request.url);
   const headers = new Headers();
@@ -13,7 +13,8 @@ export async function cloudBackend(request: Request) {
     if (value !== null) headers.set(name, value);
   }
   headers.set(backendTokenHeader, token);
-  headers.set(frontendOriginHeader, incoming.origin);
+  const host = request.headers.get("host");
+  headers.set(frontendOriginHeader, host ? `${incoming.protocol}//${host}` : incoming.origin);
 
   const options: RequestInit & { duplex?: "half" } = {
     method: request.method, headers, signal: request.signal, cache: "no-store", redirect: "manual",

@@ -1,6 +1,6 @@
 import { cloudBackend } from "../../../../server/cloud-backend";
 import type { NextRequest } from "next/server";
-import { isEventSlug } from "../../../../events";
+import { findLocalEvent } from "../../../../server/town-events";
 import type { TownMessage } from "../../../../town-live";
 import { adminCookie, isAdmin, readScreenSettings } from "../../../../server/admin-store";
 import { latestCharacters, latestSequence, legacyCharacters, publicationsAfter, reviewQueue } from "../../../../server/submissions";
@@ -11,7 +11,7 @@ export async function GET(request: NextRequest, context: RouteContext<"/api/even
   if (remote) return remote;
 
   const { event } = await context.params;
-  if (!isEventSlug(event)) return new Response(null, { status: 404 });
+  if (!await findLocalEvent(event)) return new Response(null, { status: 404 });
 
   const host = request.nextUrl.searchParams.get("host") === "1";
   const token = request.cookies.get(adminCookie)?.value;

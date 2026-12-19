@@ -1,16 +1,16 @@
-﻿import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+﻿import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { defaultScreenSettings, parseScreenSettings, type ScreenSettings } from "../screen-settings";
 import { dataDirectory } from "./data-directory";
+import { adminSessionHash, equalAdminPassword, validAdminPassword } from "./host-password";
 
 export const adminCookie = "doodleverse_admin";
 export const sessionSeconds = 12 * 60 * 60;
 
 const deriveKey = promisify(scrypt);
-const setupFile = join(dataDirectory, "admin-setup-key");
 const state = globalThis as typeof globalThis & { doodleVerseAdminDb?: DatabaseSync };
 
 export function database() {
@@ -24,6 +24,12 @@ export function database() {
       id INTEGER PRIMARY KEY CHECK (id = 1),
       salt TEXT NOT NULL,
       password_hash TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS town_events (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      created_at INTEGER NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS admin_sessions (
@@ -59,13 +65,17 @@ export function database() {
     );
 
     CREATE INDEX IF NOT EXISTS town_publications_event ON town_publications(event, sequence);
+
+    INSERT OR IGNORE INTO town_events VALUES ('doodle-town', 'Doodle Town', 0);
+    INSERT OR IGNORE INTO town_events SELECT event, NULL, 0 FROM doodle_submissions GROUP BY event;
+    INSERT OR IGNORE INTO town_events SELECT event, NULL, 0 FROM event_screen_settings;
   `);
   state.doodleVerseAdminDb = db;
   return db;
 }
 
 function hash(value: string) {
-  return createHash("sha256").update(value).digest("hex");
+  return adminSessionHash(value, process.env.ADMIN_PASSWORD);
 }
 
 function credentials() {
@@ -74,37 +84,13 @@ function credentials() {
 }
 
 export function adminConfigured() {
-  return !!credentials();
-}
-
-export function prepareSetupKey() {
-  try {
-    return readFileSync(setupFile, "utf8").trim();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  const key = randomBytes(24).toString("hex");
-  try {
-    writeFileSync(setupFile, key + "\n", { flag: "wx", mode: 0o600 });
-    return key;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    return readFileSync(setupFile, "utf8").trim();
-  }
-}
-
-export async function createPassword(setupKey: string, password: string) {
-  if (adminConfigured()) return false;
-  const expected = prepareSetupKey();
-  if (!timingSafeEqual(Buffer.from(hash(setupKey), "hex"), Buffer.from(hash(expected), "hex"))) return false;
-
-  const salt = randomBytes(16).toString("hex");
-  const passwordHash = (await deriveKey(password, salt, 64) as Buffer).toString("hex");
-  return database().prepare("INSERT OR IGNORE INTO admin_credentials VALUES (1, ?, ?)")
-    .run(salt, passwordHash).changes === 1;
+  const password = process.env.ADMIN_PASSWORD;
+  return password ? validAdminPassword(password) : !!credentials();
 }
 
 export async function verifyPassword(password: string) {
+  const configured = process.env.ADMIN_PASSWORD;
+  if (configured) return validAdminPassword(configured) && equalAdminPassword(configured, password);
   const stored = credentials();
   if (!stored) return false;
   const candidate = await deriveKey(password, stored.salt, 64) as Buffer;

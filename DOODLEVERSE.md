@@ -19,15 +19,16 @@ The original phase ideas were automatic walking, jumping, and dancing, then keyb
 5. The screen automatically zooms in on characters and interactions so the audience can see what they are doing and read their names. The host can also pick a specific character for the camera to follow.
 6. The town and its approved characters remain available after the event at the same screen link.
 
-Each event has its own drawing page and screen, scoped to that event's submissions. The route names are provisional.
+Each event has its own ID, drawing page, and screen. The main host account creates events, and each event keeps its own submissions and camera settings.
 
 | View | Example route | What happens there |
 | --- | --- | --- |
-| Drawing page | `/events/school-fair` | Participants draw, name, and submit a character. |
+| Manage events | `/admin` | The main host signs in and creates events with unique IDs. |
+| Drawing page | `/school-fair/doodle` | Participants draw, name, and submit a character. |
 | Printable sheet | `/coloring` | Participants print and colour the human template. In the drawing studio, they choose Scan paper and select the four marks in their photo. |
-| My characters | `/events/school-fair/play` | Participants switch between characters saved in this browser, walk around town, and set a dialogue bubble for each character. |
-| Event screen | `/events/school-fair/screen` | A projector or large display shows the shared town with an always-visible join QR and a fullscreen button. |
-| Host controls | `/events/school-fair/admin` | The host signs in, sets the automatic close-up interval, and chooses Auto, Wide, or a character to follow. |
+| My characters | `/school-fair/play` | Participants switch between characters saved in this browser, walk around town, and set a dialogue bubble for each character. |
+| Event screen | `/school-fair/screen` | A projector or large display shows the shared town with an always-visible join QR and a fullscreen button. |
+| Host controls | `/school-fair/admin` | The host signs in, sets the automatic close-up interval, and chooses Auto, Wide, or a character to follow. |
 
 ## First milestone
 

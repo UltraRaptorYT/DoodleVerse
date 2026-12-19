@@ -1,4 +1,8 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { URL, fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
-export default defineConfig({ plugins: [cloudflare()] });
+export default defineConfig({
+  envDir: fileURLToPath(new URL("../", import.meta.url)),
+  plugins: [cloudflare()],
+});

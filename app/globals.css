@@ -427,6 +427,17 @@ a { color: inherit; }
 .admin-card small { display: block; margin-top: 5px; color: var(--muted); font-weight: 400; }
 .admin-card .primary { justify-self: start; }
 .camera-settings { width: min(100%, 650px); }
+.event-dashboard { display: grid; grid-template-columns: minmax(0, 335px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.event-dashboard .admin-card { width: 100%; }
+.event-list ul { list-style: none; margin: 0; padding: 0; }
+.event-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--edge); padding: 13px 0; }
+.event-list li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.event-list li span { display: block; color: var(--muted); font-size: 13px; }
+.event-links { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 720px) { .event-dashboard { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 410px) {
+  .header-inner:has(.admin-events-link) { flex-wrap: wrap; padding-block: 8px; }
+}
 .admin-mode-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0; }
 .admin-mode-group legend { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
 .admin-mode, .admin-checkbox { display: flex; align-items: center; gap: 7px; min-height: 44px; cursor: pointer; }

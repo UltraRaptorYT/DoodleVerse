@@ -1,11 +1,23 @@
 ﻿import type { Character } from "../app/events";
 import { defaultScreenSettings, parseScreenSettings } from "../app/screen-settings";
 import { parseFreehandLandmarks } from "../app/freehand-landmarks";
+import { eventTitle, type TownEvent } from "../app/events";
 import type { ReviewItem, TownUpdate } from "../app/town-live";
 
 export type CharacterRow = { id: string; name: string; event: string; rig: "humanoid" | null; landmarks: string | null };
 type ReviewRow = CharacterRow & { status: "review" | "pending"; reason: string };
 export type Publication = Extract<TownUpdate, { type: "character" }>;
+type EventRow = { id: string; name: string | null };
+
+export async function getTownEvent(db: D1Database, id: string): Promise<TownEvent | null> {
+  const row = await db.prepare("SELECT id, name FROM town_events WHERE id = ?").bind(id).first<EventRow>();
+  return row ? { id: row.id, name: row.name ?? eventTitle(row.id) } : null;
+}
+
+export async function getTownEvents(db: D1Database): Promise<TownEvent[]> {
+  const { results } = await db.prepare("SELECT id, name FROM town_events ORDER BY created_at DESC, id").all<EventRow>();
+  return results.map(({ id, name }) => ({ id, name: name ?? eventTitle(id) }));
+}
 
 export function characterFor(row: CharacterRow): Character {
   const landmarks = row.landmarks ? parseFreehandLandmarks(JSON.parse(row.landmarks)) : undefined;

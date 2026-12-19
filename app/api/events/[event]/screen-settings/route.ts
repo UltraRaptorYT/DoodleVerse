@@ -1,6 +1,6 @@
 import { cloudBackend } from "../../../../server/cloud-backend";
 import { type NextRequest } from "next/server";
-import { isEventSlug } from "../../../../events";
+import { findLocalEvent } from "../../../../server/town-events";
 import { parseScreenSettings } from "../../../../screen-settings";
 import { adminCookie, isAdmin, readScreenSettings, writeScreenSettings } from "../../../../server/admin-store";
 import { privateHeaders, sameOrigin } from "../../../../server/admin-request";
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest, context: Context) {
   if (remote) return remote;
 
   const { event } = await context.params;
-  if (!isEventSlug(event)) return Response.json({ error: "Event not found." }, { status: 404 });
+  if (!await findLocalEvent(event)) return Response.json({ error: "Event not found." }, { status: 404 });
   return Response.json(readScreenSettings(event), { headers: privateHeaders });
 }
 
@@ -22,7 +22,7 @@ export async function PUT(request: NextRequest, context: Context) {
   if (remote) return remote;
 
   const { event } = await context.params;
-  if (!isEventSlug(event)) return Response.json({ error: "Event not found." }, { status: 404 });
+  if (!await findLocalEvent(event)) return Response.json({ error: "Event not found." }, { status: 404 });
   if (!sameOrigin(request) || !isAdmin(request.cookies.get(adminCookie)?.value)) {
     return Response.json({ error: "Sign in to change screen settings." }, { status: 401 });
   }

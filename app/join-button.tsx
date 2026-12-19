@@ -16,7 +16,7 @@ async function createShare(event: string, preferredOrigin?: string): Promise<Sha
       // Use the address the viewer opened.
     }
   }
-  const url = new URL("/events/" + event, origin).href;
+  const url = new URL("/" + event + "/doodle", origin).href;
   try {
     const { toDataURL } = await import("qrcode");
     const qr = await toDataURL(url, { width: 288, margin: 4, color: { dark: "#2c2643", light: "#ffffff" } });
