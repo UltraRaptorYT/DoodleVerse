@@ -66,6 +66,7 @@ export default {
 
       const room = ctx.exports.TownRoom.getByName(event);
       if (action === "characters" && request.method === "POST") return await room.submit(event, request);
+      if (action === "activity" && request.method === "POST") return await room.activity(event, request);
       if (action === "screen-settings" && request.method === "PUT") return await room.setCamera(event, request);
       if (action === "moderation" && request.method === "PUT") return await room.moderate(event, request);
       if (action === "live" && request.method === "GET") {

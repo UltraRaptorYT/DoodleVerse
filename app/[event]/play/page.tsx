@@ -9,7 +9,7 @@ async function EventPlayer({ params, searchParams }: PageProps<"/[event]/play">)
   const [{ event }, { character }] = await Promise.all([params, searchParams]);
   const town = await readTownEvent(event);
   if (!town) notFound();
-  return <TownPlayer key={event} event={town.id} title={town.name} initialCharacter={typeof character === "string" ? character : ""} />;
+  return <TownPlayer key={event} event={town.id} initialCharacter={typeof character === "string" ? character : ""} />;
 }
 
 export default function Page(props: PageProps<"/[event]/play">) {

@@ -33,6 +33,7 @@ export type Character = {
   image: string;
   rig?: "humanoid";
   landmarks?: FreehandLandmarks;
+  controllable?: boolean;
 };
 
 export const townFriends: Character[] = [

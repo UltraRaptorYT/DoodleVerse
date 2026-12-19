@@ -1,6 +1,6 @@
 import type { Character } from "./events";
 
-export type DeviceCharacter = Character & { dialogue?: string };
+export type DeviceCharacter = Character & { controlToken?: string; status?: string };
 type Entry = DeviceCharacter & { event: string };
 
 function deviceDatabase() {

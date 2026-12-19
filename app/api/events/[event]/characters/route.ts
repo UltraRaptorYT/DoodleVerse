@@ -1,5 +1,5 @@
 import { cloudBackend } from "../../../../server/cloud-backend";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Character } from "../../../../events";
 import { findLocalEvent } from "../../../../server/town-events";
 import { screenDoodle } from "../../../../server/screen-doodle";
@@ -32,12 +32,14 @@ export async function POST(request: Request, context: RouteContext<"/api/events/
   const submission = await readSubmission(request).catch(() => null);
   if (!submission) return Response.json({ error: "Send a character name and a smaller drawing." }, { status: 400 });
 
-  const character: Character = { id: randomUUID(), ...submission };
-  saveSubmission(event, character);
+  const controlToken = randomBytes(32).toString("hex");
+  const character: Character = { id: randomUUID(), ...submission, controllable: true };
+  saveSubmission(event, character, controlToken);
   const { decision, landmarks } = await screenDoodle(character, {
     apiKey: process.env.SOCLAAS_API_KEY, baseUrl: process.env.SOCLAAS_BASE_URL, model: process.env.SOCLAAS_VISION_MODEL,
   });
   const accepted = decideSubmission(event, character.id, decision, true, landmarks);
   const status = accepted ? decision.status : submissionStatus(event, character.id);
-  return Response.json({ id: character.id, name: character.name, status, landmarks: accepted ? landmarks : undefined }, { status: 201 });
+  return Response.json({ id: character.id, name: character.name, status, landmarks: accepted ? landmarks : undefined, controlToken },
+    { status: 201, headers: { "Cache-Control": "private, no-store" } });
 }

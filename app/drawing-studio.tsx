@@ -7,9 +7,8 @@ import { applyFill, collectFill, type Fill } from "./bucket-fill";
 import { drawingHeight, eventTitle, maxImageSide, maxNameLength, type Character } from "./events";
 import { drawHumanoidGuide, exportHumanoid } from "./humanoid-rig";
 import { saveDeviceCharacter } from "./device-characters";
-import { JoinButton } from "./join-button";
 import { ScanBoard } from "./scan-board";
-import { Header, Icon } from "./ui";
+import { Icon } from "./ui";
 
 const canvasWidth = maxImageSide;
 const canvasHeight = drawingHeight;
@@ -66,7 +65,7 @@ function exportCharacter(canvas: HTMLCanvasElement) {
   return artwork.toDataURL("image/png");
 }
 
-export function DrawingStudio({ event, title = eventTitle(event), joinOrigin }: { event: string; title?: string; joinOrigin?: string }) {
+export function DrawingStudio({ event, title = eventTitle(event) }: { event: string; title?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const guide = useRef<HTMLCanvasElement>(null);
   const confirmation = useRef<HTMLDivElement>(null);
@@ -83,8 +82,6 @@ export function DrawingStudio({ event, title = eventTitle(event), joinOrigin }: 
   const [drawing, setDrawing] = useState(false);
   const [message, setMessage] = useState<Feedback | null>(null);
   const edits = history[step];
-  const screenHref = "/" + event + "/screen";
-  const playHref = "/" + event + "/play";
   const template = mode === "human";
 
   useEffect(() => {
@@ -194,9 +191,9 @@ export function DrawingStudio({ event, title = eventTitle(event), joinOrigin }: 
         const error = await response.json().catch(() => null);
         throw new Error(error?.error ?? "Couldn't send your doodle. Your drawing is still here.");
       }
-      const { id, name: savedName, status, landmarks }: Pick<Character, "id" | "name" | "landmarks"> & { status: string } = await response.json();
+      const { id, name: savedName, status, landmarks, controlToken }: Pick<Character, "id" | "name" | "landmarks"> & { status: string; controlToken?: string } = await response.json();
       const character: Character = { id, name: savedName, image, rig, landmarks };
-      const savedOnDevice = await saveDeviceCharacter(event, character).then(() => true, () => false);
+      const savedOnDevice = await saveDeviceCharacter(event, { ...character, status, controlToken }).then(() => true, () => false);
       if (mode === "scan") setScan("");
       else {
         redraw([]);
@@ -215,128 +212,85 @@ export function DrawingStudio({ event, title = eventTitle(event), joinOrigin }: 
   const controlsLocked = drawing || busy;
 
   return (
-    <>
-      <Header>
-        <JoinButton event={event} joinOrigin={joinOrigin} />
-        <Link href={screenHref} className="button secondary"><Icon name="screen" /> <span>Town screen</span></Link>
-      </Header>
-      <main className="studio page-shell">
-        <section className="intro">
-          <div className="event-label"><span className="status-dot" /> {title}</div>
-          <h1>Draw something.<br /><em>Give it life.</em></h1>
-          <p>Sketch a character, give it a name, and send it into the town to meet everyone else’s doodles.</p>
-          <Link href={playHref} className="button secondary studio-play-link"><Icon name="play" size={17} /> My characters</Link>
-          <Image className="intro-mascot" src="/town/poppy.png" alt="" width={116} height={120} loading="eager" unoptimized />
-          <span className="intro-spark" aria-hidden="true"><Icon name="spark" size={25} /></span>
-        </section>
+    <main className="studio page-shell">
+      <form className="card editor-card" onSubmit={submit} aria-busy={busy} aria-labelledby="drawing-title">
+        <div className="card-heading">
+          <div><p className="studio-event">{title}</p><h1 id="drawing-title">Drawing board</h1></div>
+          {mode !== "scan" && <button className="button clear-button" type="button" disabled={!edits.length || controlsLocked} onClick={() => {
+            commit([]);
+            redraw([]);
+            setMessage(null);
+          }}><Icon name="trash" size={17} /> Clear</button>}
+        </div>
 
-        <div className="studio-grid">
-          <form className="card editor-card" onSubmit={submit} aria-busy={busy}>
-            <div className="card-heading">
-              <div><h2>Drawing board</h2><p>Draw freehand with a finger, mouse, or pen.</p></div>
-              {mode !== "scan" && <button className="button clear-button" type="button" disabled={!edits.length || controlsLocked} onClick={() => {
-                commit([]);
-                redraw([]);
-                setMessage(null);
-              }}><Icon name="trash" size={17} /> Clear</button>}
-            </div>
+        <div className="template-selector">
+          <div className="template-options" role="group" aria-label="Drawing style">
+            <button className="button mode" type="button" aria-pressed={mode === "freehand"} disabled={controlsLocked} onClick={() => setMode("freehand")}>Freehand</button>
+            <button className="button mode" type="button" aria-pressed={template} disabled={controlsLocked} onClick={() => setMode("human")}>Human template</button>
+            <button className="button mode" type="button" aria-pressed={mode === "scan"} disabled={controlsLocked} onClick={() => setMode("scan")}>Scan paper</button>
+          </div>
+        </div>
 
-            <div className="template-selector">
-              <div className="template-options" role="group" aria-label="Drawing style">
-                <button className="button mode" type="button" aria-pressed={mode === "freehand"} disabled={controlsLocked} onClick={() => setMode("freehand")}>Freehand</button>
-                <button className="button mode" type="button" aria-pressed={template} disabled={controlsLocked} onClick={() => setMode("human")}>Human template</button>
-                <button className="button mode" type="button" aria-pressed={mode === "scan"} disabled={controlsLocked} onClick={() => setMode("scan")}>Scan paper</button>
-              </div>
-              {template && <p>Draw on or around the outline. Hats, clothes, and props move with the nearest body part.</p>}
+        {mode === "scan" && <ScanBoard image={scan} setImage={(image) => { setScan(image); setMessage(null); }} disabled={busy} />}
+        <div hidden={mode === "scan"}>
+          <div className="toolbar" aria-label="Drawing tools">
+            <div className="tool-group">
+              <button className="icon-button tool" type="button" aria-pressed={tool === "draw"} disabled={controlsLocked} title="Draw" aria-label="Draw" onClick={() => setTool("draw")}><Icon name="pen" /></button>
+              <button className="icon-button tool" type="button" aria-pressed={tool === "fill"} disabled={controlsLocked} title="Paint bucket" aria-label="Paint bucket" onClick={() => setTool("fill")}><Icon name="bucket" /></button>
+              <button className="icon-button tool" type="button" aria-pressed={tool === "erase"} disabled={controlsLocked} title="Eraser" aria-label="Eraser" onClick={() => setTool("erase")}><Icon name="eraser" /></button>
             </div>
+            <label className="brush-size">
+              <span>Size</span><input type="range" min={2} max={26} value={size} disabled={controlsLocked || tool === "fill"} onChange={(event) => setSize(Number(event.target.value))} />
+            </label>
+            <div className="tool-group history">
+              <button className="icon-button" type="button" title="Undo" aria-label="Undo" disabled={step === 0 || controlsLocked} onClick={() => navigateHistory(-1)}><Icon name="undo" /></button>
+              <button className="icon-button" type="button" title="Redo" aria-label="Redo" disabled={step === history.length - 1 || controlsLocked} onClick={() => navigateHistory(1)}><Icon name="redo" /></button>
+            </div>
+          </div>
 
-            {mode === "scan" && <ScanBoard image={scan} setImage={(image) => { setScan(image); setMessage(null); }} disabled={busy} />}
-            <div hidden={mode === "scan"}>
-            <div className="toolbar" aria-label="Drawing tools">
-              <div className="tool-group">
-                <button className="icon-button tool" type="button" aria-pressed={tool === "draw"} disabled={controlsLocked} title="Draw" aria-label="Draw" onClick={() => setTool("draw")}><Icon name="pen" /></button>
-                <button className="icon-button tool" type="button" aria-pressed={tool === "fill"} disabled={controlsLocked} title="Paint bucket" aria-label="Paint bucket" onClick={() => setTool("fill")}><Icon name="bucket" /></button>
-                <button className="icon-button tool" type="button" aria-pressed={tool === "erase"} disabled={controlsLocked} title="Eraser" aria-label="Eraser" onClick={() => setTool("erase")}><Icon name="eraser" /></button>
-              </div>
-              <label className="brush-size">
-                <span>Size</span><input type="range" min={2} max={26} value={size} disabled={controlsLocked || tool === "fill"} onChange={(event) => setSize(Number(event.target.value))} />
-              </label>
-              <div className="tool-group history">
-                <button className="icon-button" type="button" title="Undo" aria-label="Undo" disabled={step === 0 || controlsLocked} onClick={() => navigateHistory(-1)}><Icon name="undo" /></button>
-                <button className="icon-button" type="button" title="Redo" aria-label="Redo" disabled={step === history.length - 1 || controlsLocked} onClick={() => navigateHistory(1)}><Icon name="redo" /></button>
-              </div>
-              <div className="palette" role="group" aria-label="Ink color">
-                {colors.map(([label, value]) => (
-                  <button className="swatch" style={{ "--ink": value } as React.CSSProperties} type="button" key={value}
-                    title={label} aria-label={label} aria-pressed={color === value && tool !== "erase"} disabled={controlsLocked}
-                    onClick={() => { setColor(value); if (tool === "erase") setTool("draw"); }}>
-                    <span />
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="paper">
-              {template && <canvas className="template-guide" ref={guide} width={canvasWidth} height={canvasHeight} aria-hidden="true" />}
-              {!template && !edits.length && !drawing && (
-                <div className="canvas-hint" aria-hidden="true">
-                  <Icon name="pen" size={29} /><span>Start doodling here</span>
-                </div>
-              )}
-              <canvas ref={canvas} width={canvasWidth} height={canvasHeight} aria-label="Freehand drawing canvas"
-                onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
-                onPointerCancel={finish} onLostPointerCapture={finish} />
-            </div>
-            </div>
-
-            <div className="submit-row">
-              <label htmlFor="character-name">Character name
-                <input id="character-name" placeholder="e.g. Captain Scribble" value={name} maxLength={maxNameLength} disabled={busy} onChange={(event) => setName(event.target.value)} />
-              </label>
-              <button className="button primary" type="submit" disabled={controlsLocked}>
-                <Icon name="spark" /> {busy ? "Sending…" : "Send to town"}
-              </button>
-            </div>
-            {message && "error" in message && <p className="feedback error" role="alert">{message.error}</p>}
-            {message && "character" in message && (
-              <div className="arrival-confirmation" ref={confirmation}>
-                <Image className="arrival-thumbnail" src={message.character.image} alt="" width={58} height={58} unoptimized />
-                <div className="arrival-copy" role="status">
-                  <strong>{message.character.name} {message.status === "approved" ? "is in town!"
-                    : message.status === "rejected" ? "wasn’t added to the town." : "was sent for review."}</strong>
-                  {!message.savedOnDevice && <small>Browser storage is unavailable. This character could not be saved to My characters.</small>}
-                </div>
-                {message.savedOnDevice && (
-                  <Link className="button arrival-link" href={playHref + "?character=" + encodeURIComponent(message.character.id)}>
-                    Play my character <Icon name="arrow" size={17} />
-                  </Link>
-                )}
+          <div className="paper">
+            {template && <canvas className="template-guide" ref={guide} width={canvasWidth} height={canvasHeight} aria-hidden="true" />}
+            {!template && !edits.length && !drawing && (
+              <div className="canvas-hint" aria-hidden="true">
+                <Icon name="pen" size={29} /><span>Start doodling here</span>
               </div>
             )}
-          </form>
-
-          <aside className="studio-sidebar" aria-label="About the town">
-            <section className="card town-card">
-              <div className="town-preview">
-                <Image className="map-preview" src="/town/map.webp" alt="An illustrated town with winding paths and a fountain" fill sizes="(max-width: 800px) 90vw, 320px" loading="eager" unoptimized />
-                <Image className="preview-friend poppy" src="/town/poppy.png" alt="" width={61} height={64} loading="eager" unoptimized />
-                <Image className="preview-friend bean" src="/town/bean.png" alt="" width={62} height={65} loading="eager" unoptimized />
-                <Image className="preview-friend sprout" src="/town/sprout.png" alt="" width={48} height={51} loading="eager" unoptimized />
-              </div>
-              <div className="town-card-content">
-                <h2>A town full of doodles</h2>
-                <p>Watch your doodle wander, meet other characters, and get its moment in the spotlight.</p>
-                <Link href={screenHref} className="button town-link"><Icon name="screen" /> Open town screen <Icon name="external" size={17} /></Link>
-              </div>
-            </section>
-            <section className="note-card">
-              <span className="note-icon"><Icon name="spark" size={20} /></span>
-              <div><h2>Anything can be a character</h2><p>A floating blob, a three-eyed cat, or whatever comes out of your pen.</p></div>
-            </section>
-          </aside>
+            <canvas ref={canvas} width={canvasWidth} height={canvasHeight} aria-label="Freehand drawing canvas"
+              onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
+              onPointerCancel={finish} onLostPointerCapture={finish} />
+          </div>
+          <div className="palette" role="group" aria-label="Ink color">
+            {colors.map(([label, value]) => (
+              <button className="swatch" style={{ "--ink": value } as React.CSSProperties} type="button" key={value}
+                title={label} aria-label={label} aria-pressed={color === value && tool !== "erase"} disabled={controlsLocked}
+                onClick={() => { setColor(value); if (tool === "erase") setTool("draw"); }}>
+                <span />
+              </button>
+            ))}
+          </div>
         </div>
-      </main>
-      <footer className="site-footer">DoodleVerse <span>·</span> A shared town for your drawings</footer>
-    </>
+
+        <div className="submit-row">
+          <label htmlFor="character-name">Character name
+            <input id="character-name" placeholder="e.g. Captain Scribble" value={name} maxLength={maxNameLength} disabled={busy} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <button className="button primary" type="submit" disabled={controlsLocked}>
+            <Icon name="spark" /> {busy ? "Sending…" : "Send to town"}
+          </button>
+        </div>
+        {message && "error" in message && <p className="feedback error" role="alert">{message.error}</p>}
+        {message && "character" in message && (
+          <div className="arrival-confirmation" ref={confirmation}>
+            <Image className="arrival-thumbnail" src={message.character.image} alt="" width={58} height={58} unoptimized />
+            <div className="arrival-copy" role="status">
+              <strong>{message.character.name} {message.status === "approved" ? "is in town!"
+                : message.status === "rejected" ? "wasn’t added to the town." : "was sent for review."}</strong>
+              {!message.savedOnDevice && <small>Your browser couldn’t save a local copy.</small>}
+              {message.savedOnDevice && <small><Link href={`/${event}/play?character=${encodeURIComponent(message.character.id)}`}>Open my character</Link></small>}
+            </div>
+          </div>
+        )}
+      </form>
+    </main>
   );
 }

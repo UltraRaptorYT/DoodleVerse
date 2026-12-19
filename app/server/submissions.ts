@@ -1,5 +1,6 @@
 ﻿import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import type { Character } from "../events";
 import type { FreehandLandmarks } from "../freehand-landmarks";
 import type { ReviewItem, TownUpdate } from "../town-live";
@@ -10,9 +11,19 @@ import { publishTownUpdate } from "./town-channel";
 type Publication = Extract<TownUpdate, { type: "character" }>;
 type Decision = { status: "approved" | "review" | "rejected"; reason?: string };
 
-export function saveSubmission(event: string, character: Character) {
-  database().prepare("INSERT INTO doodle_submissions (id, event, character, status) VALUES (?, ?, ?, 'pending')")
-    .run(character.id, event, JSON.stringify(character));
+export function saveSubmission(event: string, character: Character, controlToken: string) {
+  const db = database();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("INSERT INTO doodle_submissions (id, event, character, status) VALUES (?, ?, ?, 'pending')")
+      .run(character.id, event, JSON.stringify(character));
+    db.prepare("INSERT INTO town_player_owners VALUES (?, ?, ?)")
+      .run(event, character.id, createHash("sha256").update(controlToken).digest("hex"));
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 export function submissionStatus(event: string, id: string) {

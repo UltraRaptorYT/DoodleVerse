@@ -2,9 +2,10 @@ import { cloudBackend } from "../../../../server/cloud-backend";
 import type { NextRequest } from "next/server";
 import { findLocalEvent } from "../../../../server/town-events";
 import type { TownMessage } from "../../../../town-live";
-import { adminCookie, isAdmin, readScreenSettings } from "../../../../server/admin-store";
+import { adminCookie, database, isAdmin, readScreenSettings } from "../../../../server/admin-store";
 import { latestCharacters, latestSequence, legacyCharacters, publicationsAfter, reviewQueue } from "../../../../server/submissions";
 import { subscribeToTown } from "../../../../server/town-channel";
+import { activityFor, activityQuery, type ActivityRow } from "../../../../server/town-command";
 
 export async function GET(request: NextRequest, context: RouteContext<"/api/events/[event]/live">) {
   const remote = await cloudBackend(request);
@@ -33,7 +34,8 @@ export async function GET(request: NextRequest, context: RouteContext<"/api/even
       function send(message: TownMessage, sequence?: number) {
         if (stopped) return;
         const id = sequence === undefined ? "" : "id: " + sequence + "\n";
-        controller.enqueue(encoder.encode(id + "data: " + JSON.stringify(message) + "\n\n"));
+        const payload = message.type === "snapshot" || message.type === "activity" ? { ...message, serverTime: Date.now() } : message;
+        controller.enqueue(encoder.encode(id + "data: " + JSON.stringify(payload) + "\n\n"));
       }
 
       const current = latestSequence(event);
@@ -50,6 +52,7 @@ export async function GET(request: NextRequest, context: RouteContext<"/api/even
         type: "snapshot",
         characters: latestCharacters(event, legacy),
         settings: readScreenSettings(event),
+        activities: (database().prepare(activityQuery).all(event, event) as ActivityRow[]).map(activityFor),
         ...(host ? { review: reviewQueue(event) } : {}),
       }, current);
 

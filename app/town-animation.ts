@@ -4,9 +4,9 @@ import { drawCutoutWave, drawHumanoid, findCutoutAnchor, prepareHumanoid, type C
 import type { ScreenSettings } from "./screen-settings";
 import { drawFreehandRig, prepareFreehandRig, type FreehandRig } from "./freehand-rig";
 import { nextActivity, restPose, type RestMotion, type TownActivity } from "./town-behavior";
+import { motionPoint, spawnPoint, townHeight, townWidth, type TownActivityState } from "./town-controls";
 
-export const townWidth = 1440;
-export const townHeight = 864;
+export { townHeight, townWidth } from "./town-controls";
 const welcomeDuration = 3.7;
 const encounterDuration = 1.8;
 
@@ -54,14 +54,12 @@ type Walker = {
   rig?: Humanoid | null;
   freehandRig?: FreehandRig | null;
   waveAnchor?: CutoutAnchor;
-  playerPosition?: { x: number; y: number; headingX: number; headingY: number };
 };
 
 export function playTown(
   canvas: HTMLCanvasElement,
   getControls: () => ScreenSettings,
   onWelcome: (character: Character | null) => void,
-  getPlayer?: () => { id: string; dialogue: string },
 ) {
   const context = canvas.getContext("2d");
   if (!context) return null;
@@ -70,10 +68,12 @@ export function playTown(
   map.src = "/town/map.webp";
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const walkers = new Map<string, Walker>();
+  const activities = new Map<string, TownActivityState>();
   let visibleIds = new Set<string>();
   let nextIndex = 0;
   let frame = 0;
   let lastTime = 0;
+  let serverOffset: number | undefined;
   let townTime = 0;
   let spotlight: string[] = [];
   let spotlightUntil = 0;
@@ -87,20 +87,14 @@ export function playTown(
   const camera = { x: townWidth / 2, y: townHeight / 2, zoom: 1 };
   let viewX = camera.x;
   let viewY = camera.y;
-  let destination: { id: string; x: number; y: number } | undefined;
-
-  function setDestination(id: string, x: number, y: number) {
-    destination = {
-      id,
-      x: Math.min(townWidth - 40, Math.max(40, x)),
-      y: Math.min(townHeight - 30, Math.max(125, y)),
-    };
-  }
 
   function pruneWalkers() {
     const reserved = new Set(pendingArrivals);
     for (const id of walkers.keys()) {
-      if (!visibleIds.has(id) && !reserved.has(id) && greeting?.id !== id) walkers.delete(id);
+      if (!visibleIds.has(id) && !reserved.has(id) && greeting?.id !== id) {
+        walkers.delete(id);
+        activities.delete(id);
+      }
     }
   }
 
@@ -135,7 +129,7 @@ export function playTown(
     const delta = lastTime ? Math.min((now - lastTime) / 1000, 0.05) : 0;
     lastTime = now;
     const controls = getControls();
-    const player = getPlayer?.();
+    const worldTime = Date.now() + (serverOffset ?? 0);
     const moving = !controls.paused && !reducedMotion.matches;
     if (!controls.paused) townTime += delta;
 
@@ -168,27 +162,19 @@ export function playTown(
     }
 
     const positions = Array.from(walkers.values(), (walker) => {
-      const controlled = player?.id === walker.character.id;
-      if (controlled) {
-        walker.until = 0;
-        walker.playerPosition ??= pathPoint(walker.distance);
-        const position = walker.playerPosition;
-        if (destination?.id === player.id) {
-          const dx = destination.x - position.x;
-          const dy = destination.y - position.y;
-          const distance = Math.hypot(dx, dy);
-          if (distance > 0) {
-            const step = reducedMotion.matches ? distance : Math.min(distance, delta * 145);
-            position.headingX = dx / distance;
-            position.headingY = dy / distance;
-            position.x += step * position.headingX;
-            position.y += step * position.headingY;
-            walker.travel += step;
-            if (Math.abs(dx) > 1) walker.faces = Math.sign(dx);
-            if (step >= distance) destination = undefined;
-          } else destination = undefined;
+      const activity = activities.get(walker.character.id);
+      const bubble = activity?.bubble && activity.bubble.until > worldTime ? activity.bubble.text : undefined;
+      if (walker.character.controllable) {
+        const motion = activity?.motion;
+        if (motion) {
+          const point = motionPoint(motion, reducedMotion.matches ? Infinity : worldTime);
+          walker.travel = Math.hypot(point.x - motion.from.x, point.y - motion.from.y);
+          if (Math.abs(point.headingX) > 0.02) walker.faces = Math.sign(point.headingX);
+          return { walker, ...point, sharedWalking: point.moving, bubble };
         }
-      } else if (!walker.playerPosition && moving && greeting?.id !== walker.character.id && walker.until <= townTime && walker.sprite.naturalWidth) {
+        return { walker, ...spawnPoint(walker.character.id), headingX: 1, headingY: 0, sharedWalking: false, bubble };
+      }
+      if (moving && greeting?.id !== walker.character.id && walker.until <= townTime && walker.sprite.naturalWidth) {
         if (townTime >= walker.activity.end) {
           walker.activity = nextActivity(walker.activity, townTime, walker.dancesNext);
           if (walker.activity.kind !== "walk") walker.dancesNext = !walker.dancesNext;
@@ -199,16 +185,16 @@ export function playTown(
           walker.travel += step;
         }
       }
-      return { walker, ...(walker.playerPosition ?? pathPoint(walker.distance)) };
+      return { walker, ...pathPoint(walker.distance), sharedWalking: false, bubble };
     });
 
     if (moving) {
       for (let i = 0; i < positions.length; i++) {
         const a = positions[i];
-        if (a.walker.character.id === player?.id || a.walker.readyAt > townTime || !a.walker.sprite.naturalWidth) continue;
+        if (a.sharedWalking || a.walker.readyAt > townTime || !a.walker.sprite.naturalWidth) continue;
         for (let j = i + 1; j < positions.length; j++) {
           const b = positions[j];
-          if (b.walker.character.id === player?.id || b.walker.readyAt > townTime || !b.walker.sprite.naturalWidth || Math.hypot(a.x - b.x, a.y - b.y) > 76) continue;
+          if (b.sharedWalking || b.walker.readyAt > townTime || !b.walker.sprite.naturalWidth || Math.hypot(a.x - b.x, a.y - b.y) > 76) continue;
           a.walker.until = b.walker.until = townTime + encounterDuration;
           a.walker.readyAt = b.walker.readyAt = townTime + 10;
           a.walker.faces = a.x < b.x ? 1 : -1;
@@ -227,8 +213,9 @@ export function playTown(
       if (recentEncounter && recentEncounter.until > townTime && recentEncounter.ids.every((id) => walkers.has(id))) {
         spotlight = recentEncounter.ids;
       } else {
-        const dancer = positions.find(({ walker }) => !walker.playerPosition && walker.activity.kind === "dance" && walker.activity.end > townTime + 0.9);
-        spotlight = [dancer?.walker.character.id ?? positions[nextWalker++ % positions.length].walker.character.id];
+        const active = positions.find(({ bubble, sharedWalking }) => bubble || sharedWalking)
+          ?? positions.find(({ walker }) => !walker.character.controllable && walker.activity.kind === "dance" && walker.activity.end > townTime + 0.9);
+        spotlight = [active?.walker.character.id ?? positions[nextWalker++ % positions.length].walker.character.id];
       }
       lastSpotlight = townTime;
       spotlightUntil = townTime + Math.min(4.3, controls.autoInterval - 1);
@@ -269,15 +256,15 @@ export function playTown(
       const drawOrder = positions.map((position) => {
         const { walker } = position;
         const arriving = greeting?.id === walker.character.id;
-        const interacting = townTime < walker.until;
-        const foreground = interacting || player?.id === walker.character.id;
+        const interacting = !position.sharedWalking && townTime < walker.until;
+        const foreground = interacting || position.bubble || controls.selected === walker.character.id;
         return { ...position, arriving, interacting, layer: arriving ? 2 : foreground ? 1 : 0 };
       }).sort((a, b) => a.layer - b.layer || a.y - b.y);
-      for (const { walker, x, y, headingX, headingY, arriving, interacting } of drawOrder) {
+      for (const { walker, x, y, headingX, headingY, arriving, interacting, sharedWalking, bubble } of drawOrder) {
         const { sprite, character } = walker;
         if (!sprite.complete || !sprite.naturalWidth) continue;
-        const controlled = player?.id === character.id;
-        const parked = walker.playerPosition && destination?.id !== character.id;
+        const controlled = character.controllable;
+        const parked = controlled && !sharedWalking;
         if (character.rig === "humanoid" && walker.rig === undefined) walker.rig = prepareHumanoid(sprite);
         if (!character.rig && character.landmarks && walker.freehandRig === undefined) {
           walker.freehandRig = prepareFreehandRig(sprite, character.landmarks) ?? null;
@@ -286,11 +273,16 @@ export function playTown(
         const greetingProgress = arriving && greeting
           ? reducedMotion.matches ? 0.43 : (townTime - greeting.startedAt) / welcomeDuration : undefined;
         const encounterProgress = interacting ? 1 - (walker.until - townTime) / encounterDuration : undefined;
-        const stride = !arriving && !interacting && (walker.playerPosition ? !parked : walker.activity.kind === "walk");
+        const stride = !arriving && !interacting && (controlled ? sharedWalking : walker.activity.kind === "walk");
         let rest: RestMotion | undefined;
         if (!reducedMotion.matches && !arriving && !interacting) {
-          if (parked) rest = { kind: "idle", elapsed: townTime + walker.speed, amount: 1 };
-          else if (!walker.playerPosition && walker.activity.kind !== "walk") {
+          if (parked) {
+            const phase = (townTime + spawnPoint(character.id).x / 40) % 18;
+            rest = phase < 2.4
+              ? { kind: "dance", elapsed: phase, amount: Math.min(1, phase / 0.35, (2.4 - phase) / 0.35) }
+              : { kind: "idle", elapsed: phase, amount: 1 };
+          }
+          else if (!controlled && walker.activity.kind !== "walk") {
             const elapsed = townTime - walker.activity.start;
             const fade = Math.max(0, Math.min(1, elapsed / 0.3, (walker.activity.end - townTime) / 0.35));
             rest = { kind: walker.activity.kind, elapsed, amount: fade * fade * (3 - 2 * fade) };
@@ -315,7 +307,7 @@ export function playTown(
         } else if (!reducedMotion.matches && !articulated && (stride || interacting)) {
           context.rotate(Math.sin(interacting ? townTime * 8 : phase) * (interacting ? 0.13 : 0.075));
         }
-        context.scale(arriving ? 1 : interacting || walker.playerPosition ? walker.faces : Math.sign(headingX * walker.direction) || 1, 1);
+        context.scale(arriving ? 1 : interacting || controlled ? walker.faces : Math.sign(headingX * walker.direction) || 1, 1);
         context.shadowColor = "#fff8e7";
         context.shadowBlur = 5;
         if (articulated) {
@@ -357,10 +349,10 @@ export function playTown(
           context.fillText("✦", x + width / 2, y - height / 2, 30);
         }
 
-        if (controlled && player.dialogue) {
+        if (bubble) {
           context.font = "600 13px system-ui";
           const lines = [""];
-          for (const word of player.dialogue.match(/\S{1,24}/gu) ?? []) {
+          for (const word of bubble.match(/\S{1,24}/gu) ?? []) {
             const index = lines.length - 1;
             const candidate = lines[index] ? lines[index] + " " + word : word;
             if (context.measureText(candidate).width > 190 && lines[index]) lines.push(word);
@@ -389,16 +381,21 @@ export function playTown(
   frame = window.requestAnimationFrame(tick);
   return {
     update,
-    moveTo(id: string, fractionX: number, fractionY: number) {
-      setDestination(id, viewX + (fractionX - 0.5) * townWidth / camera.zoom, viewY + (fractionY - 0.5) * townHeight / camera.zoom);
+    updateActivities(entries: TownActivityState[], serverTime?: number) {
+      serverOffset = serverTime === undefined ? undefined : serverTime - Date.now();
+      activities.clear();
+      for (const entry of entries) activities.set(entry.id, entry);
     },
-    moveBy(id: string, dx: number, dy: number) {
-      const walker = walkers.get(id);
-      if (!walker) return;
-      const point = destination?.id === id ? destination : walker.playerPosition ?? pathPoint(walker.distance);
-      setDestination(id, point.x + dx, point.y + dy);
+    updateActivity(activity: TownActivityState, serverTime?: number) {
+      if (serverTime !== undefined) {
+        const offset = serverTime - Date.now();
+        serverOffset = Math.max(serverOffset ?? offset, offset);
+      }
+      if (walkers.has(activity.id)) activities.set(activity.id, { ...activities.get(activity.id), ...activity });
     },
-    stopMoving() { destination = undefined; },
+    pointAt(fractionX: number, fractionY: number) {
+      return { x: viewX + (fractionX - 0.5) * townWidth / camera.zoom, y: viewY + (fractionY - 0.5) * townHeight / camera.zoom };
+    },
     dispose: () => window.cancelAnimationFrame(frame),
   };
 }

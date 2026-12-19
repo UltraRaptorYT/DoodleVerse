@@ -46,6 +46,7 @@ export function TownScreen({ event, title, initialFocus, joinOrigin }: { event: 
       if (message.type === "snapshot") {
         characters.current = [...townFriends, ...message.characters];
         town.current?.update(characters.current, false);
+        town.current?.updateActivities(message.activities ?? [], message.serverTime);
         shared = message.settings;
       } else if (message.type === "character") {
         const submitted = characters.current.slice(townFriends.length);
@@ -53,6 +54,9 @@ export function TownScreen({ event, title, initialFocus, joinOrigin }: { event: 
           characters.current = [...townFriends, ...submitted.slice(-29), message.character];
           town.current?.update(characters.current, true);
         }
+      } else if (message.type === "activity") {
+        town.current?.updateActivity(message.activity, message.serverTime);
+        return;
       } else if (message.type === "settings") {
         shared = message.settings;
       }

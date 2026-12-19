@@ -64,6 +64,16 @@ export function database() {
       submission_id TEXT NOT NULL UNIQUE REFERENCES doodle_submissions(id)
     );
 
+    CREATE TABLE IF NOT EXISTS town_player_owners (
+      event TEXT NOT NULL, id TEXT NOT NULL, control_hash TEXT NOT NULL,
+      PRIMARY KEY (event, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS town_player_states (
+      event TEXT NOT NULL, id TEXT NOT NULL, motion TEXT, bubble TEXT,
+      next_speech_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (event, id)
+    );
+
     CREATE INDEX IF NOT EXISTS town_publications_event ON town_publications(event, sequence);
 
     INSERT OR IGNORE INTO town_events VALUES ('doodle-town', 'Doodle Town', 0);
