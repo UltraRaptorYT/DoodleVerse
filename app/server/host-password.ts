@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export function validAdminPassword(value: unknown): value is string {
-  return typeof value === "string" && value.length >= 10 && value.length <= 128 && value.trim().length > 0;
+  return typeof value === "string" && value.length <= 128 && value.trim().length > 0;
 }
 
 export function equalAdminPassword(expected: string, supplied: string) {

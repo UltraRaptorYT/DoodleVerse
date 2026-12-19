@@ -21,10 +21,11 @@ const paths = {
   check: "m5 12 4 4L19 6",
 } as const;
 
-export function Icon({ name, size = 19 }: { name: keyof typeof paths; size?: number }) {
+export function Icon({ name, size = 19, paint }: { name: keyof typeof paths; size?: number; paint?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {name === "bucket" && paint && <path d="M3.4 13h13.5l-5.9 6a2 2 0 0 1-3 0l-4-4a2 2 0 0 1-.6-2ZM20 14s-2 2.5-2 4a2 2 0 0 0 4 0c0-1.5-2-4-2-4Z" fill={paint} stroke="none" />}
       <path d={paths[name]} />
     </svg>
   );

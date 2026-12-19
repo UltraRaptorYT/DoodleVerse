@@ -89,14 +89,14 @@ export function EventAdmin({ town }: { town?: TownEvent }) {
               <h2>Sign in</h2>
               <label>Password
                 <input type="password" autoComplete="current-password"
-                  minLength={10} maxLength={128} value={password} required onChange={(e) => setPassword(e.target.value)} />
+                  maxLength={128} value={password} required onChange={(e) => setPassword(e.target.value)} />
               </label>
               <button type="submit" className="button primary" disabled={busy}>{busy ? "Checking…" : "Sign in"}</button>
             </form>
           ) : session ? (
             <section className="admin-card card">
               <h2>Host password required</h2>
-              <p>Set <code>ADMIN_PASSWORD</code> to a password of at least 10 characters in {session.cloud ? "your Cloudflare Worker’s secrets" : <code>.env.local</code>}.</p>
+              <p>Set <code>ADMIN_PASSWORD</code> in {session.cloud ? "your Cloudflare Worker’s secrets" : <code>.env.local</code>}.</p>
               <button type="button" className="button secondary" onClick={() => setLoadAttempt(loadAttempt + 1)}>Check again</button>
             </section>
           ) : !error ? <p role="status">Loading host controls…</p> : (

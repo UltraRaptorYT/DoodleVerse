@@ -61,7 +61,7 @@ export async function hostSession(request: Request, env: Env) {
   const body = await readJsonBody(request, 4096).catch(() => null);
   const { password } = (body ?? {}) as { password?: unknown };
   if (!validAdminPassword(password)) {
-    return json({ error: "Enter a password between 10 and 128 characters." }, 400);
+    return json({ error: "Enter your host password (up to 128 characters)." }, 400);
   }
   const now = Date.now();
   const cutoff = now - 60_000;

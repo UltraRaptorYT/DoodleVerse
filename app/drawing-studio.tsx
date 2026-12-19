@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from "react";
 import { applyFill, collectFill, type Fill } from "./bucket-fill";
 import { drawingHeight, eventTitle, maxImageSide, maxNameLength, type Character } from "./events";
 import { drawHumanoidGuide, exportHumanoid } from "./humanoid-rig";
@@ -70,6 +70,7 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
   const guide = useRef<HTMLCanvasElement>(null);
   const confirmation = useRef<HTMLDivElement>(null);
   const active = useRef<{ id: number; stroke: Stroke } | null>(null);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [history, setHistory] = useState<DrawingEdit[][]>([[]]);
   const [step, setStep] = useState(0);
   const [color, setColor] = useState<string>(colors[0][1]);
@@ -80,9 +81,11 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [drawing, setDrawing] = useState(false);
+  const [preview, setPreview] = useState(false);
   const [message, setMessage] = useState<Feedback | null>(null);
   const edits = history[step];
   const template = mode === "human";
+  const brushDiameter = tool === "erase" ? size * 2 : size;
 
   useEffect(() => {
     if (message && "character" in message) confirmation.current?.scrollIntoView({ block: "nearest" });
@@ -92,6 +95,19 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
     const context = guide.current?.getContext("2d");
     if (template && context) drawHumanoidGuide(context);
   }, [template]);
+
+  useEffect(() => () => clearTimeout(previewTimer.current), []);
+
+  function previewTool() {
+    clearTimeout(previewTimer.current);
+    setPreview(true);
+    previewTimer.current = setTimeout(() => setPreview(false), 850);
+  }
+
+  function selectTool(next: typeof tool) {
+    setTool(next);
+    previewTool();
+  }
 
   function redraw(next: DrawingEdit[]) {
     const context = canvas.current?.getContext("2d");
@@ -122,6 +138,7 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
     if (busy || active.current || event.button !== 0) return;
     const context = event.currentTarget.getContext("2d");
     if (!context) return;
+    setPreview(false);
     const point = position(event);
     if (tool === "fill") {
       const fill = collectFill(event.currentTarget, point.x, point.y, color, guide.current);
@@ -133,7 +150,7 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
       return;
     }
     const erase = tool === "erase";
-    const stroke = { points: [point], color, size: erase ? size * 2 : size, erase };
+    const stroke = { points: [point], color, size: brushDiameter, erase };
     event.currentTarget.setPointerCapture(event.pointerId);
     active.current = { id: event.pointerId, stroke };
     setDrawing(true);
@@ -235,22 +252,39 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
         <div hidden={mode === "scan"}>
           <div className="toolbar" aria-label="Drawing tools">
             <div className="tool-group">
-              <button className="icon-button tool" type="button" aria-pressed={tool === "draw"} disabled={controlsLocked} title="Draw" aria-label="Draw" onClick={() => setTool("draw")}><Icon name="pen" /></button>
-              <button className="icon-button tool" type="button" aria-pressed={tool === "fill"} disabled={controlsLocked} title="Paint bucket" aria-label="Paint bucket" onClick={() => setTool("fill")}><Icon name="bucket" /></button>
-              <button className="icon-button tool" type="button" aria-pressed={tool === "erase"} disabled={controlsLocked} title="Eraser" aria-label="Eraser" onClick={() => setTool("erase")}><Icon name="eraser" /></button>
+              <button className="icon-button tool" type="button" aria-pressed={tool === "draw"} disabled={controlsLocked} title="Draw" aria-label="Draw" onClick={() => selectTool("draw")}><Icon name="pen" /></button>
+              <button className="icon-button tool" type="button" aria-pressed={tool === "fill"} disabled={controlsLocked} title="Paint bucket" aria-label="Paint bucket" onClick={() => selectTool("fill")}><Icon name="bucket" paint={color} /></button>
+              <button className="icon-button tool" type="button" aria-pressed={tool === "erase"} disabled={controlsLocked} title="Eraser" aria-label="Eraser" onClick={() => selectTool("erase")}><Icon name="eraser" /></button>
             </div>
-            <label className="brush-size">
-              <span>Size</span><input type="range" min={2} max={26} value={size} disabled={controlsLocked || tool === "fill"} onChange={(event) => setSize(Number(event.target.value))} />
-            </label>
             <div className="tool-group history">
               <button className="icon-button" type="button" title="Undo" aria-label="Undo" disabled={step === 0 || controlsLocked} onClick={() => navigateHistory(-1)}><Icon name="undo" /></button>
               <button className="icon-button" type="button" title="Redo" aria-label="Redo" disabled={step === history.length - 1 || controlsLocked} onClick={() => navigateHistory(1)}><Icon name="redo" /></button>
             </div>
+            <div className="drawing-options">
+              <label className="ink-picker" style={{ "--selected-ink": color } as CSSProperties}>
+                <span className="sr-only">Color</span>
+                <select value={color} disabled={controlsLocked} onChange={(event) => {
+                  setColor(event.target.value);
+                  if (tool === "erase") setTool("draw");
+                  previewTool();
+                }}>
+                  {colors.map(([label, value]) => <option value={value} key={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="brush-size">
+                <span>Size</span>
+                <input type="range" min={2} max={26} value={size} aria-valuetext={`${brushDiameter} pixels`} disabled={controlsLocked || tool === "fill"} onChange={(event) => {
+                  setSize(Number(event.target.value));
+                  previewTool();
+                }} />
+                <span className="brush-value" aria-hidden="true">{brushDiameter}</span>
+              </label>
+            </div>
           </div>
 
-          <div className="paper">
+          <div className={template ? "paper human-paper" : "paper"}>
             {template && <canvas className="template-guide" ref={guide} width={canvasWidth} height={canvasHeight} aria-hidden="true" />}
-            {!template && !edits.length && !drawing && (
+            {!template && !edits.length && !drawing && !preview && (
               <div className="canvas-hint" aria-hidden="true">
                 <Icon name="pen" size={29} /><span>Start doodling here</span>
               </div>
@@ -258,15 +292,12 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
             <canvas ref={canvas} width={canvasWidth} height={canvasHeight} aria-label="Freehand drawing canvas"
               onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
               onPointerCancel={finish} onLostPointerCapture={finish} />
-          </div>
-          <div className="palette" role="group" aria-label="Ink color">
-            {colors.map(([label, value]) => (
-              <button className="swatch" style={{ "--ink": value } as React.CSSProperties} type="button" key={value}
-                title={label} aria-label={label} aria-pressed={color === value && tool !== "erase"} disabled={controlsLocked}
-                onClick={() => { setColor(value); if (tool === "erase") setTool("draw"); }}>
-                <span />
-              </button>
-            ))}
+            {preview && (
+              <div className="drawing-preview" aria-hidden="true">
+                {tool === "fill" ? <span className="bucket-preview"><Icon name="bucket" size={37} paint={color} /></span>
+                  : <span className="brush-preview" style={{ width: `${brushDiameter / canvasWidth * 100}%`, background: tool === "erase" ? "transparent" : color }} />}
+              </div>
+            )}
           </div>
         </div>
 
@@ -275,16 +306,17 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
             <input id="character-name" placeholder="e.g. Captain Scribble" value={name} maxLength={maxNameLength} disabled={busy} onChange={(event) => setName(event.target.value)} />
           </label>
           <button className="button primary" type="submit" disabled={controlsLocked}>
-            <Icon name="spark" /> {busy ? "Sending…" : "Send to town"}
+            <Icon name="spark" /> {busy ? "Submitting…" : "Submit for review"}
           </button>
         </div>
         {message && "error" in message && <p className="feedback error" role="alert">{message.error}</p>}
         {message && "character" in message && (
-          <div className="arrival-confirmation" ref={confirmation}>
+          <div className="arrival-confirmation" data-status={message.status} ref={confirmation}>
             <Image className="arrival-thumbnail" src={message.character.image} alt="" width={58} height={58} unoptimized />
             <div className="arrival-copy" role="status">
-              <strong>{message.character.name} {message.status === "approved" ? "is in town!"
-                : message.status === "rejected" ? "wasn’t added to the town." : "was sent for review."}</strong>
+              <strong>{message.status === "approved" ? `${message.character.name} is in town!`
+                : message.status === "rejected" ? `${message.character.name} wasn’t added to town.` : "Pending host approval"}</strong>
+              {(message.status === "review" || message.status === "pending") && <small>{message.character.name} will appear in town once the host approves it.</small>}
               {!message.savedOnDevice && <small>Your browser couldn’t save a local copy.</small>}
               {message.savedOnDevice && <small><Link href={`/${event}/play?character=${encodeURIComponent(message.character.id)}`}>Open my character</Link></small>}
             </div>

@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
   if (!adminConfigured()) return reply({ error: "Set ADMIN_PASSWORD on the backend to enable host sign-in." }, 503);
   const { password } = await request.json().catch(() => null) ?? {};
   if (!validAdminPassword(password)) {
-    return reply({ error: "Enter a password between 10 and 128 characters." }, 400);
+    return reply({ error: "Enter your host password (up to 128 characters)." }, 400);
   }
 
   if (!permitLoginAttempt()) return reply({ error: "Too many attempts. Try again in a minute." }, 429);
