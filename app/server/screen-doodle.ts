@@ -1,7 +1,7 @@
 import type { Character } from "../events";
 import { parseFreehandLandmarks, type FreehandLandmarks } from "../freehand-landmarks";
 
-type Screening = { status: "review"; reason: string };
+type Screening = { status: "approved" } | { status: "review"; reason: string };
 type Result = { decision: Screening; landmarks?: FreehandLandmarks };
 const unavailable: Result = { decision: { status: "review", reason: "AI screening was unavailable." } };
 type Provider = { apiKey?: string; baseUrl?: string; model?: string };
@@ -75,9 +75,9 @@ export async function screenDoodle(character: Character, {
     if (choice?.finish_reason !== "stop" || !choice.message?.content) return unavailable;
     const result = JSON.parse(choice.message.content) as { status?: unknown; landmarks?: unknown } | null;
     if (result?.status !== "approved" && result?.status !== "review") return unavailable;
-    const reason = result.status === "approved" ? "AI screening passed. Awaiting host approval."
-      : "SoCLaaS flagged the drawing or character name for review.";
-    return { decision: { status: "review", reason }, landmarks: character.rig ? undefined : parseFreehandLandmarks(result.landmarks) };
+    const decision: Screening = result.status === "approved" ? { status: "approved" }
+      : { status: "review", reason: "SoCLaaS flagged the drawing or character name for review." };
+    return { decision, landmarks: character.rig ? undefined : parseFreehandLandmarks(result.landmarks) };
   } catch {
     return unavailable;
   }

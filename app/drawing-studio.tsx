@@ -14,12 +14,20 @@ import { Icon } from "./ui";
 const canvasWidth = maxImageSide;
 const canvasHeight = drawingHeight;
 
-const colors = [
-  ["Ink", "#2b263f"], ["Grey", "#8d8792"], ["White", "#ffffff"],
-  ["Red", "#db404d"], ["Orange", "#f1a15b"], ["Yellow", "#f3ce55"], ["Peach", "#ffc1a1"],
-  ["Leaf", "#5e956b"], ["Mint", "#69c8a3"], ["Teal", "#237f7f"], ["Blue", "#509ac3"], ["Navy", "#334d8e"],
-  ["Violet", "#8061cf"], ["Lavender", "#b69bea"], ["Rose", "#ed7791"], ["Brown", "#835540"],
+const palette = [
+  ["#003b65", "#2055a5", "#2450d8", "#201db5", "#210868"],
+  ["#005775", "#077db0", "#2487ee", "#4569f0", "#5946d7", "#422384"],
+  ["#267e7a", "#08aea8", "#35cccc", "#68cffd", "#8f9cf9", "#9b65e9", "#681aac"],
+  ["#37903e", "#0fc369", "#56ed99", "#a7f8de", "#bbecff", "#c5afff", "#cc77f4", "#a21ab0"],
+  ["#29621e", "#4eb536", "#91ed56", "#c5f99e", "#ffffff", "#ffd6fa", "#f8a0e6", "#e34ccc", "#9e1371"],
+  ["#597119", "#a4bb2d", "#d0e859", "#f5f4ab", "#ffe0cb", "#ffacb9", "#f865a7", "#bc2267"],
+  ["#74702b", "#bfa833", "#f7d64a", "#ffd291", "#ff9b83", "#fa595f", "#b51e39"],
+  ["#89713a", "#d79a21", "#f9a32a", "#ee7335", "#e3442e", "#9e1c22"],
+  ["#65401c", "#a4551d", "#b84a20", "#9e3021", "#731a1b"],
 ] as const;
+const neutrals = ["#2b263f", "#55515b", "#8d8792", "#bbb6bf", "#e5e0e6"] as const;
+const modes = { freehand: "Freehand", human: "Human template", scan: "Scan paper" };
+const isDrawingMode = (value: string): value is keyof typeof modes => Object.hasOwn(modes, value);
 
 type Point = { x: number; y: number };
 type Stroke = { points: Point[]; size: number; color: string; erase: boolean };
@@ -69,15 +77,14 @@ function exportCharacter(canvas: HTMLCanvasElement) {
 export function DrawingStudio({ event, title = eventTitle(event) }: { event: string; title?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const guide = useRef<HTMLCanvasElement>(null);
-  const confirmation = useRef<HTMLDivElement>(null);
   const active = useRef<{ id: number; stroke: Stroke } | null>(null);
   const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [history, setHistory] = useState<DrawingEdit[][]>([[]]);
   const [step, setStep] = useState(0);
-  const [color, setColor] = useState<string>(colors[0][1]);
+  const [color, setColor] = useState<string>(neutrals[0]);
   const [size, setSize] = useState(8);
   const [tool, setTool] = useState<"draw" | "erase" | "fill">("draw");
-  const [mode, setMode] = useState<"freehand" | "human" | "scan">("freehand");
+  const [mode, setMode] = useState<keyof typeof modes>("freehand");
   const [scan, setScan] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -86,11 +93,7 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
   const [message, setMessage] = useState<Feedback | null>(null);
   const edits = history[step];
   const template = mode === "human";
-  const brushDiameter = tool === "erase" ? size * 2 : size;
-
-  useEffect(() => {
-    if (message && "character" in message) confirmation.current?.scrollIntoView({ block: "nearest" });
-  }, [message]);
+  const brushDiameter = tool === "erase" ? size * 2 : size * 3 / 8;
 
   useEffect(() => {
     const context = guide.current?.getContext("2d");
@@ -233,89 +236,100 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
     <main className="studio page-shell">
       <form className="card editor-card" onSubmit={submit} aria-busy={busy} aria-labelledby="drawing-title">
         <div className="card-heading">
-          <div><p className="studio-event">{title}</p><h1 id="drawing-title">Drawing board</h1></div>
-          {mode !== "scan" && <button className="button clear-button" type="button" disabled={!edits.length || controlsLocked} onClick={() => {
-            commit([]);
-            redraw([]);
-            setMessage(null);
-          }}><Icon name="trash" size={17} /> Clear</button>}
-        </div>
-
-        <div className="template-selector">
-          <div className="template-options" role="group" aria-label="Drawing style">
-            <button className="button mode" type="button" aria-pressed={mode === "freehand"} disabled={controlsLocked} onClick={() => setMode("freehand")}>Freehand</button>
-            <button className="button mode" type="button" aria-pressed={template} disabled={controlsLocked} onClick={() => setMode("human")}>Human template</button>
-            <button className="button mode" type="button" aria-pressed={mode === "scan"} disabled={controlsLocked} onClick={() => setMode("scan")}>Scan paper</button>
-          </div>
+          <Select.Root value={mode} disabled={controlsLocked} onValueChange={(value) => {
+            if (isDrawingMode(value)) setMode(value);
+          }}>
+            <Select.Trigger className="icon-button secondary" aria-label={`Drawing mode, ${modes[mode]}`} title="Drawing mode">
+              <Icon name="menu" size={21} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content className="ink-menu mode-menu" position="popper" align="start" sideOffset={6} collisionPadding={8}>
+                <Select.Viewport className="ink-options">
+                  {Object.entries(modes).map(([value, label]) => <Select.Item className="ink-option" key={value} value={value}>
+                    <Select.ItemText>{label}</Select.ItemText>
+                    <Select.ItemIndicator className="ink-selected"><Icon name="check" size={16} /></Select.ItemIndicator>
+                  </Select.Item>)}
+                </Select.Viewport>
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+          <div className="studio-heading"><p className="studio-event" title={title}>{title}</p><h1 id="drawing-title">Drawing board</h1></div>
           <Link className="button secondary studio-characters" href={`/${event}/play`}>My characters</Link>
         </div>
 
-        {mode === "scan" && <ScanBoard image={scan} setImage={(image) => { setScan(image); setMessage(null); }} disabled={busy} />}
-        <div hidden={mode === "scan"}>
-          <div className="toolbar" aria-label="Drawing tools">
-            <div className="tool-group">
-              <button className="icon-button tool" type="button" aria-pressed={tool === "draw"} disabled={controlsLocked} title="Draw" aria-label="Draw" onClick={() => selectTool("draw")}><Icon name="pen" /></button>
-              <button className="icon-button tool" type="button" aria-pressed={tool === "fill"} disabled={controlsLocked} title="Paint bucket" aria-label="Paint bucket" onClick={() => selectTool("fill")}><Icon name="bucket" paint={color} /></button>
-              <button className="icon-button tool" type="button" aria-pressed={tool === "erase"} disabled={controlsLocked} title="Eraser" aria-label="Eraser" onClick={() => selectTool("erase")}><Icon name="eraser" /></button>
-            </div>
-            <div className="tool-group history">
-              <button className="icon-button" type="button" title="Undo" aria-label="Undo" disabled={step === 0 || controlsLocked} onClick={() => navigateHistory(-1)}><Icon name="undo" /></button>
-              <button className="icon-button" type="button" title="Redo" aria-label="Redo" disabled={step === history.length - 1 || controlsLocked} onClick={() => navigateHistory(1)}><Icon name="redo" /></button>
-            </div>
-            <div className="drawing-options">
-              <Select.Root value={color} disabled={controlsLocked} onValueChange={(value) => {
-                setColor(value);
-                if (tool === "erase") setTool("draw");
-                previewTool();
-              }}>
-                <Select.Trigger className="ink-trigger" aria-label="Color">
-                  <Select.Value />
-                  <Select.Icon asChild><Icon name="chevronDown" size={15} /></Select.Icon>
-                </Select.Trigger>
-                <Select.Portal>
-                  <Select.Content className="ink-menu" position="popper" align="start" sideOffset={6} collisionPadding={10}>
-                    <Select.ScrollUpButton className="ink-scroll up"><Icon name="chevronDown" size={15} /></Select.ScrollUpButton>
-                    <Select.Viewport className="ink-options">
-                      {colors.map(([label, value]) => (
-                        <Select.Item className="ink-option" key={value} value={value} textValue={label}>
-                          <Select.ItemText>
-                            <span className="ink-label"><span className="ink-swatch" style={{ backgroundColor: value }} aria-hidden="true" />{label}</span>
-                          </Select.ItemText>
-                          <Select.ItemIndicator className="ink-selected"><Icon name="check" size={16} /></Select.ItemIndicator>
-                        </Select.Item>
-                      ))}
-                    </Select.Viewport>
-                    <Select.ScrollDownButton className="ink-scroll"><Icon name="chevronDown" size={15} /></Select.ScrollDownButton>
-                  </Select.Content>
-                </Select.Portal>
-              </Select.Root>
-              <label className="brush-size">
-                <span>Size</span>
-                <input type="range" min={2} max={26} value={size} aria-valuetext={`${brushDiameter} pixels`} disabled={controlsLocked || tool === "fill"} onChange={(event) => {
-                  setSize(Number(event.target.value));
+        <div className="editor-workspace">
+          {mode === "scan" && <ScanBoard image={scan} setImage={(image) => { setScan(image); setMessage(null); }} disabled={busy} />}
+          <div className="draw-board" hidden={mode === "scan"}>
+            <div className="toolbar" aria-label="Drawing tools">
+              <div className="tool-group">
+                <button className="icon-button tool" type="button" aria-pressed={tool === "draw"} disabled={controlsLocked} title="Draw" aria-label="Draw" onClick={() => selectTool("draw")}><Icon name="pen" /></button>
+                <button className="icon-button tool" type="button" aria-pressed={tool === "fill"} disabled={controlsLocked} title="Paint bucket" aria-label="Paint bucket" onClick={() => selectTool("fill")}><Icon name="bucket" paint={color} /></button>
+                <button className="icon-button tool" type="button" aria-pressed={tool === "erase"} disabled={controlsLocked} title="Eraser" aria-label="Eraser" onClick={() => selectTool("erase")}><Icon name="eraser" /></button>
+              </div>
+              <div className="tool-group history">
+                <button className="icon-button" type="button" title="Undo" aria-label="Undo" disabled={step === 0 || controlsLocked} onClick={() => navigateHistory(-1)}><Icon name="undo" /></button>
+                <button className="icon-button" type="button" title="Redo" aria-label="Redo" disabled={step === history.length - 1 || controlsLocked} onClick={() => navigateHistory(1)}><Icon name="redo" /></button>
+              </div>
+              <div className="drawing-options">
+                <Select.Root value={color} disabled={controlsLocked} onValueChange={(value) => {
+                  setColor(value);
+                  if (tool === "erase") setTool("draw");
                   previewTool();
-                }} />
-                <span className="brush-value" aria-hidden="true">{brushDiameter}</span>
-              </label>
+                }}>
+                  <Select.Trigger className="ink-trigger" aria-label={`Color, ${color}`}>
+                    <span className="ink-label"><span className="ink-swatch" style={{ backgroundColor: color }} aria-hidden="true" />Color</span>
+                    <Select.Icon asChild><Icon name="chevronDown" size={15} /></Select.Icon>
+                  </Select.Trigger>
+                  <Select.Portal>
+                    <Select.Content className="ink-menu honeycomb-menu" position="popper" align="start" sideOffset={6} collisionPadding={8}>
+                      <Select.ScrollUpButton className="ink-scroll up"><Icon name="chevronDown" size={15} /></Select.ScrollUpButton>
+                      <Select.Viewport className="honeycomb">
+                        {[...palette, neutrals].map((row) => <div className="honeycomb-row" key={row[0]}>
+                          {row.map((value) => <Select.Item className="honeycomb-cell" key={value} value={value} style={{ backgroundColor: value }}>
+                            <Select.ItemText><span className="sr-only">{value}</span></Select.ItemText>
+                              <Select.ItemIndicator className="honeycomb-check"><Icon name="check" size={14} /></Select.ItemIndicator>
+                          </Select.Item>)}
+                        </div>)}
+                      </Select.Viewport>
+                      <Select.ScrollDownButton className="ink-scroll"><Icon name="chevronDown" size={15} /></Select.ScrollDownButton>
+                    </Select.Content>
+                  </Select.Portal>
+                </Select.Root>
+                <label className="brush-size">
+                  <span>Size</span>
+                  <input type="range" min={2} max={26} value={size} disabled={controlsLocked || tool === "fill"} onChange={(event) => {
+                    setSize(Number(event.target.value));
+                    previewTool();
+                  }} />
+                  <span className="brush-value" aria-hidden="true">{size}</span>
+                </label>
+                <button className="icon-button" type="button" title="Clear drawing" aria-label="Clear drawing" disabled={!edits.length || controlsLocked} onClick={() => {
+                  commit([]);
+                  redraw([]);
+                  setMessage(null);
+                }}><Icon name="trash" size={17} /></button>
+              </div>
             </div>
-          </div>
 
-          <div className="paper">
-            {template && <canvas className="template-guide" ref={guide} width={canvasWidth} height={canvasHeight} aria-hidden="true" />}
-            {!template && !edits.length && !drawing && !preview && (
-              <div className="canvas-hint" aria-hidden="true">
-                <Icon name="pen" size={29} /><span>Start doodling here</span>
+            <div className="drawing-area">
+              <div className="paper">
+                {template && <canvas className="template-guide" ref={guide} width={canvasWidth} height={canvasHeight} aria-hidden="true" />}
+                {!template && !edits.length && !drawing && !preview && (
+                  <div className="canvas-hint" aria-hidden="true">
+                    <Icon name="pen" size={29} /><span>Start doodling here</span>
+                  </div>
+                )}
+                <canvas ref={canvas} width={canvasWidth} height={canvasHeight} aria-label="Freehand drawing canvas"
+                  onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
+                  onPointerCancel={finish} onLostPointerCapture={finish} />
+                {preview && (
+                  <div className="drawing-preview" aria-hidden="true">
+                    {tool === "fill" ? <span className="bucket-preview"><Icon name="bucket" size={37} paint={color} /></span>
+                      : <span className="brush-preview" style={{ width: `${brushDiameter / canvasWidth * 100}%`, background: tool === "erase" ? "transparent" : color }} />}
+                  </div>
+                )}
               </div>
-            )}
-            <canvas ref={canvas} width={canvasWidth} height={canvasHeight} aria-label="Freehand drawing canvas"
-              onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
-              onPointerCancel={finish} onLostPointerCapture={finish} />
-            {preview && (
-              <div className="drawing-preview" aria-hidden="true">
-                {tool === "fill" ? <span className="bucket-preview"><Icon name="bucket" size={37} paint={color} /></span>
-                  : <span className="brush-preview" style={{ width: `${brushDiameter / canvasWidth * 100}%`, background: tool === "erase" ? "transparent" : color }} />}
-              </div>
-            )}
+            </div>
           </div>
         </div>
 
@@ -324,12 +338,12 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
             <input id="character-name" placeholder="e.g. Captain Scribble" value={name} maxLength={maxNameLength} disabled={busy} onChange={(event) => setName(event.target.value)} />
           </label>
           <button className="button primary" type="submit" disabled={controlsLocked}>
-            <Icon name="spark" /> {busy ? "Submitting…" : "Submit for review"}
+            <Icon name="send" /> {busy ? "Submitting…" : "Send to town"}
           </button>
         </div>
         {message && "error" in message && <p className="feedback error" role="alert">{message.error}</p>}
         {message && "character" in message && (
-          <div className="arrival-confirmation" data-status={message.status} ref={confirmation}>
+          <div className="arrival-confirmation" data-status={message.status}>
             <Image className="arrival-thumbnail" src={message.character.image} alt="" width={58} height={58} unoptimized />
             <div className="arrival-copy" role="status">
               <strong>{message.status === "approved" ? `${message.character.name} is in town!`

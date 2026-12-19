@@ -30,13 +30,13 @@ Open `/doodle-town/screen` using your computer's Wi-Fi address on port 3030. Pho
 1. Sign in at `/admin` with the main host account. Create an event by entering a name and, optionally, a short event ID. Use localhost to sign in when testing on this computer.
 2. Set `ADMIN_PASSWORD` on the backend. Enter that password on `/admin` to manage all events. A host password saved by an earlier version continues to work when `ADMIN_PASSWORD` is blank.
 3. Choose Auto, Wide view, or Follow a character. Set the number of seconds between routine close-ups and select **Apply to screen**. Arrival introductions take priority in Auto camera mode.
-4. Open **Drawings to review** to see submissions and their screening notes, then approve or reject them. Approved drawings are pushed to the projector over the same live connection as camera changes.
+4. Open **Drawings to review** for flagged submissions or submissions without a screening result. Approve or reject them there. The projector receives both automatic and manual approvals over its live connection.
 
 An event ID such as `school-fair` creates `/school-fair/doodle` for participants, `/school-fair/screen` for the projector, and `/school-fair/admin` for signed-in hosts. Existing `/events/...` links redirect to these pages. Each event has separate artwork and camera settings.
 
 A subdomain such as `doodleverse.sohhongyu.dev` points to the Next.js site. All event IDs work on that same subdomain. The event ID is the first part of the path, so creating an event never requires a new DNS record.
 
-Copy [`.env.example`](.env.example) to `.env.local` at the repository root. Both Next.js and the local Cloudflare Worker read it. Set `SOCLAAS_API_KEY` and restart the service to enable screening and experimental freehand rigging. DoodleVerse uses the SoCLaaS model `qwen4:35b` for both. All new drawings stay private until a host approves them. [SoCLaaS API setup](https://soclaas.comp.nus.edu.sg/guides/api.html)
+Copy [`.env.example`](.env.example) to `.env.local` at the repository root. Both Next.js and the local Cloudflare Worker read it. Set `SOCLAAS_API_KEY` and restart the service to enable screening and experimental freehand rigging. DoodleVerse uses the SoCLaaS model `qwen4:35b` for both. Drawings that pass screening appear in town automatically. Flagged drawings and submissions without a screening result stay private until host approval. [SoCLaaS API setup](https://soclaas.comp.nus.edu.sg/guides/api.html)
 
 For new freehand submissions, the vision model estimates limb pivots for a single standing character with two arms and two legs. The browser animates the original art around those pivots. Drawings that cannot be reliably separated into limbs keep their regular cutout animation. The drawn human template and paper scans use the existing template rig.
 

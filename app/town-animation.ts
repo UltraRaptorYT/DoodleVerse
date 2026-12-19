@@ -4,39 +4,11 @@ import { drawHumanoid, prepareHumanoid, type Humanoid } from "./humanoid-rig";
 import type { ScreenSettings } from "./screen-settings";
 import { drawFreehandRig, prepareFreehandRig, type FreehandRig } from "./freehand-rig";
 import { nextActivity, restPose, type RestMotion, type TownActivity } from "./town-behavior";
-import { motionPoint, spawnPoint, townHeight, townWidth, type TownActivityState } from "./town-controls";
+import { pathLength, pathPoint, playerPosition, spawnPoint, townHeight, townWidth, type TownActivityState } from "./town-controls";
 
 export { townHeight, townWidth } from "./town-controls";
 const welcomeDuration = 3.7;
 const encounterDuration = 1.8;
-
-const path = [
-  [207, 432], [300, 383], [535, 382], [820, 382], [1080, 383],
-  [1235, 421], [1250, 527], [1140, 590], [890, 598], [605, 598],
-  [365, 591], [198, 557], [163, 503],
-];
-const segments = path.map(([x, y], index) => {
-  const [nextX, nextY] = path[(index + 1) % path.length];
-  return { x, y, dx: nextX - x, dy: nextY - y, length: Math.hypot(nextX - x, nextY - y) };
-});
-const pathLength = segments.reduce((sum, segment) => sum + segment.length, 0);
-
-function pathPoint(distance: number) {
-  let remaining = ((distance % pathLength) + pathLength) % pathLength;
-  for (const segment of segments) {
-    if (remaining <= segment.length) {
-      const fraction = remaining / segment.length;
-      return {
-        x: segment.x + segment.dx * fraction,
-        y: segment.y + segment.dy * fraction,
-        headingX: segment.dx / segment.length,
-        headingY: segment.dy / segment.length,
-      };
-    }
-    remaining -= segment.length;
-  }
-  return { x: path[0][0], y: path[0][1], headingX: 1, headingY: 0 };
-}
 
 type Walker = {
   character: Character;
@@ -73,6 +45,7 @@ export function playTown(
   let frame = 0;
   let lastTime = 0;
   let serverOffset: number | undefined;
+  let pausedAt: number | undefined;
   let townTime = 0;
   let spotlight: string[] = [];
   let spotlightUntil = 0;
@@ -129,6 +102,7 @@ export function playTown(
     lastTime = now;
     const controls = getControls();
     const worldTime = Date.now() + (serverOffset ?? 0);
+    pausedAt = controls.paused ? pausedAt ?? worldTime : undefined;
     const moving = !controls.paused && !reducedMotion.matches;
     if (!controls.paused) townTime += delta;
 
@@ -164,14 +138,10 @@ export function playTown(
       const activity = activities.get(walker.character.id);
       const bubble = activity?.bubble && activity.bubble.until > worldTime ? activity.bubble.text : undefined;
       if (walker.character.controllable) {
-        const motion = activity?.motion;
-        if (motion) {
-          const point = motionPoint(motion, reducedMotion.matches ? Infinity : worldTime);
-          walker.travel = Math.hypot(point.x - motion.from.x, point.y - motion.from.y);
-          if (Math.abs(point.headingX) > 0.02) walker.faces = Math.sign(point.headingX);
-          return { walker, ...point, sharedWalking: point.moving, bubble };
-        }
-        return { walker, ...spawnPoint(walker.character.id), headingX: 1, headingY: 0, sharedWalking: false, bubble };
+        const point = playerPosition(walker.character.id, activity?.motion, pausedAt ?? worldTime, reducedMotion.matches);
+        walker.travel = point.travel;
+        if (Math.abs(point.headingX) > 0.02) walker.faces = Math.sign(point.headingX);
+        return { walker, ...point, sharedWalking: point.moving, bubble };
       }
       if (moving && greeting?.id !== walker.character.id && walker.until <= townTime && walker.sprite.naturalWidth) {
         if (townTime >= walker.activity.end) {
@@ -184,7 +154,7 @@ export function playTown(
           walker.travel += step;
         }
       }
-      return { walker, ...pathPoint(walker.distance), sharedWalking: false, bubble };
+      return { walker, ...pathPoint(walker.distance), sharedWalking: false, manual: false, bubble };
     });
 
     if (moving) {
@@ -212,7 +182,7 @@ export function playTown(
       if (recentEncounter && recentEncounter.until > townTime && recentEncounter.ids.every((id) => walkers.has(id))) {
         spotlight = recentEncounter.ids;
       } else {
-        const active = positions.find(({ bubble, sharedWalking }) => bubble || sharedWalking)
+        const active = positions.find(({ bubble, manual }) => bubble || manual)
           ?? positions.find(({ walker }) => !walker.character.controllable && walker.activity.kind === "dance" && walker.activity.end > townTime + 0.9);
         spotlight = [active?.walker.character.id ?? positions[nextWalker++ % positions.length].walker.character.id];
       }

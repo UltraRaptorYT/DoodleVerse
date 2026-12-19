@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 const paths = {
   spark: "M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2Z",
+  send: "m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13",
   pen: "m3 21 4.5-1 12-12a2.1 2.1 0 0 0-3-3l-12 12L3 21Zm11-14 3 3",
   eraser: "m7 20-4-4a2 2 0 0 1 0-2.8l8.5-8.5a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L12 20H7Zm1-12 8 8m-4 4h9",
   bucket: "m4 12 7-7 7 7-7 7a2 2 0 0 1-3 0l-4-4a2 2 0 0 1 0-3Zm-1 1h15M8 2l5 5m7 7c0 0-2 2.5-2 4a2 2 0 0 0 4 0c0-1.5-2-4-2-4Z",
@@ -20,6 +21,7 @@ const paths = {
   play: "m8 5 12 7-12 7V5Z",
   check: "m5 12 4 4L19 6",
   chevronDown: "m6 9 6 6 6-6",
+  menu: "M4 6h16M4 12h16M4 18h16",
 } as const;
 
 export function Icon({ name, size = 19, paint }: { name: keyof typeof paths; size?: number; paint?: string }) {

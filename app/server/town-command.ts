@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { bubbleSeconds, motionPoint, parseTownCommand, spawnPoint, type TownActivityState, type TownBubble, type TownMotion } from "../town-controls";
+import { bubbleSeconds, parseTownCommand, playerPosition, type TownActivityState, type TownBubble, type TownMotion } from "../town-controls";
 import { readJsonBody } from "./read-submission";
 import { screenDialogue } from "./screen-doodle";
 
@@ -39,7 +39,7 @@ export async function handleTownCommand(request: Request, effects: Effects, prov
     const now = Date.now();
     const motion = await effects.move(command.id, (previous) => {
       if (previous && now - previous.at < 200) return;
-      const { x, y } = previous ? motionPoint(previous, now) : spawnPoint(command.id);
+      const { x, y } = playerPosition(command.id, previous, now);
       return { from: { x, y }, to: command.to, at: now };
     });
     return motion ? Response.json({ ok: true }, { headers }) : failure("Wait a moment before moving again.", 429);

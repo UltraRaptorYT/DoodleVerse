@@ -91,14 +91,16 @@ export function ScanBoard({ image, setImage, disabled }: { image: string; setIma
       </div>
       {!loaded && !image && <p>Keep all four corner marks visible in the photo.</p>}
       {loaded && !image && <p role="status">{count < 4 ? `Tap the ${cornerNames[count]} mark (${count + 1} of 4).` : "Check the four alignment marks."}</p>}
-      <div className="scan-frame" hidden={!loaded || !!image}>
-        <canvas className="scan-photo" ref={photo} aria-label="Sheet photo for selecting four alignment marks" onClick={mark} />
-        {corners.map(({ x, y }, index) => (
-          <span key={index} className="scan-mark" aria-hidden="true"
-            style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>{index + 1}</span>
-        ))}
+      <div className="scan-media" hidden={!loaded && !image}>
+        <div className="scan-frame" hidden={!loaded || !!image}>
+          <canvas className="scan-photo" ref={photo} aria-label="Sheet photo for selecting four alignment marks" onClick={mark} />
+          {corners.map(({ x, y }, index) => (
+            <span key={index} className="scan-mark" aria-hidden="true"
+              style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>{index + 1}</span>
+          ))}
+        </div>
+        {image && <Image className="scan-result" src={image} alt="Straightened character scan" width={maxImageSide} height={drawingHeight} unoptimized />}
       </div>
-      {image && <Image className="scan-result" src={image} alt="Straightened character scan" width={maxImageSide} height={drawingHeight} unoptimized />}
       {loaded && count > 0 && <button type="button" className="button secondary" disabled={disabled} onClick={() => {
         setCorners([]);
         setImage("");
