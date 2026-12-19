@@ -150,7 +150,7 @@ export function TownPlayer({ event, initialCharacter }: { event: string; initial
         </label> : <p>{roster ? "Create a character to start exploring." : "Loading your characters…"}</p>}
         <p id="player-instructions" role="status">
           {!character ? "Watch the town while you get your first character ready."
-            : !character.controlToken ? "This character was created before shared controls were available. Create a new character to move and speak."
+            : !character.controlToken ? "Movement and dialogue are unavailable for this drawing. Submit a new character from this device to use those controls."
             : !connected ? "Connecting to the town…"
             : !approved ? character.status === "approved" ? "This character is outside the current town roster." : "Waiting for approval before this character can move or speak."
             : isPaused ? "The host has paused the town." : "Tap the town to move."}

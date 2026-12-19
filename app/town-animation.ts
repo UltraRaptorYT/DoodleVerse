@@ -1,6 +1,6 @@
 ﻿import type { Character } from "./events";
 
-import { drawCutoutWave, drawHumanoid, findCutoutAnchor, prepareHumanoid, type CutoutAnchor, type Humanoid } from "./humanoid-rig";
+import { drawHumanoid, prepareHumanoid, type Humanoid } from "./humanoid-rig";
 import type { ScreenSettings } from "./screen-settings";
 import { drawFreehandRig, prepareFreehandRig, type FreehandRig } from "./freehand-rig";
 import { nextActivity, restPose, type RestMotion, type TownActivity } from "./town-behavior";
@@ -53,7 +53,6 @@ type Walker = {
   faces: number;
   rig?: Humanoid | null;
   freehandRig?: FreehandRig | null;
-  waveAnchor?: CutoutAnchor;
 };
 
 export function playTown(
@@ -290,7 +289,8 @@ export function playTown(
         }
         const phase = walker.travel * Math.PI / 34;
         const cutoutRest = !articulated && rest ? restPose(rest) : undefined;
-        const hop = articulated ? 0 : encounterProgress !== undefined ? Math.sin(encounterProgress * Math.PI) * 16
+        const acknowledgment = greetingProgress ?? encounterProgress;
+        const hop = articulated ? 0 : acknowledgment !== undefined ? Math.sin(acknowledgment * Math.PI) ** 2 * 13
           : cutoutRest ? cutoutRest.bounce : stride ? Math.abs(Math.sin(phase)) * 4 : 0;
         const width = walker.rig ? 72 : Math.min(116, 112 * sprite.naturalWidth / sprite.naturalHeight);
         const height = walker.rig ? 112 : Math.min(112, 116 * sprite.naturalHeight / sprite.naturalWidth);
@@ -319,13 +319,7 @@ export function playTown(
           };
           if (walker.rig) drawHumanoid(context, walker.rig, gait, greetingProgress ?? encounterProgress, rest);
           else if (walker.freehandRig) drawFreehandRig(context, walker.freehandRig, width, height, gait, greetingProgress ?? encounterProgress, rest);
-        } else {
-          if (greetingProgress !== undefined) {
-            walker.waveAnchor ??= findCutoutAnchor(sprite);
-            drawCutoutWave(context, width, height, greetingProgress, walker.waveAnchor);
-          }
-          context.drawImage(sprite, -width / 2, -height, width, height);
-        }
+        } else context.drawImage(sprite, -width / 2, -height, width, height);
         context.restore();
 
         if (targetIds.includes(character.id) && camera.zoom > 1.12) {

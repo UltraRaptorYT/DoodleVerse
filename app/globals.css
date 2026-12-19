@@ -125,7 +125,8 @@ a { color: inherit; }
 .studio-event { color: var(--muted); margin: 0 0 3px; font-size: 13px; overflow-wrap: anywhere; }
 .card-heading .clear-button { flex-shrink: 0; }
 .clear-button { color: var(--muted); background: none; }
-.template-selector { margin-bottom: 10px; }
+.template-selector { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
+.studio-characters { margin-inline-start: auto; white-space: nowrap; }
 .template-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .template-options .button { padding-inline: 11px; color: var(--muted); border-color: var(--edge); background: var(--paper); }
 .template-options .button:hover, .template-options .button[aria-pressed="true"] {
@@ -504,14 +505,14 @@ a { color: inherit; }
   .drawing-options { width: 100%; }
   .brush-size { flex: 1; min-width: 0; }
   .brush-size input { flex: 1; width: auto; }
-  .human-paper { aspect-ratio: 276 / 420; }
-  .human-paper canvas, .human-paper .template-guide, .human-paper .drawing-preview {
+  .studio .paper { aspect-ratio: 276 / 420; }
+  .studio .paper canvas, .studio .paper .drawing-preview {
     position: absolute;
     inset: 0 auto auto 50%;
     width: calc(640 / 276 * 100%);
     translate: -50% 0;
   }
-  .human-paper .drawing-preview { bottom: 0; }
+  .studio .paper .drawing-preview { bottom: 0; }
 }
 @media (max-width: 470px) {
   .header-inner { min-height: 61px; gap: 6px; }
@@ -524,7 +525,7 @@ a { color: inherit; }
   .editor-card { padding: 11px; }
   .card-heading h1 { font-size: 23px; }
   .template-options { gap: 4px; }
-  .template-options .button { padding-inline: 7px; font-size: 12px; }
+  .template-options .button, .studio-characters { padding-inline: 7px; font-size: 12px; }
   .submit-row { gap: 8px; }
   .submit-row .primary { font-size: 12px; padding-inline: 8px; gap: 5px; }
   .submit-row .primary svg { width: 15px; }

@@ -24,7 +24,7 @@ const colors = [
 type Point = { x: number; y: number };
 type Stroke = { points: Point[]; size: number; color: string; erase: boolean };
 type DrawingEdit = Stroke | Fill;
-type Feedback = { error: string } | { character: Character; status: string; savedOnDevice: boolean };
+type Feedback = { error: string } | { character: Character; status: string; savedOnDevice: boolean; controlsAvailable: boolean };
 
 function paint(context: CanvasRenderingContext2D, stroke: Stroke, from: Point, to: Point) {
   context.globalCompositeOperation = stroke.erase ? "destination-out" : "source-over";
@@ -219,7 +219,7 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
         setStep(0);
       }
       setName("");
-      setMessage({ character, status, savedOnDevice });
+      setMessage({ character, status, savedOnDevice, controlsAvailable: !!controlToken });
     } catch (error) {
       setMessage({ error: error instanceof Error ? error.message : "Couldn't send your doodle. Try again." });
     } finally {
@@ -247,6 +247,7 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
             <button className="button mode" type="button" aria-pressed={template} disabled={controlsLocked} onClick={() => setMode("human")}>Human template</button>
             <button className="button mode" type="button" aria-pressed={mode === "scan"} disabled={controlsLocked} onClick={() => setMode("scan")}>Scan paper</button>
           </div>
+          <Link className="button secondary studio-characters" href={`/${event}/play`}>My characters</Link>
         </div>
 
         {mode === "scan" && <ScanBoard image={scan} setImage={(image) => { setScan(image); setMessage(null); }} disabled={busy} />}
@@ -299,7 +300,7 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
             </div>
           </div>
 
-          <div className={template ? "paper human-paper" : "paper"}>
+          <div className="paper">
             {template && <canvas className="template-guide" ref={guide} width={canvasWidth} height={canvasHeight} aria-hidden="true" />}
             {!template && !edits.length && !drawing && !preview && (
               <div className="canvas-hint" aria-hidden="true">
@@ -335,6 +336,7 @@ export function DrawingStudio({ event, title = eventTitle(event) }: { event: str
                 : message.status === "rejected" ? `${message.character.name} wasn’t added to town.` : "Pending host approval"}</strong>
               {(message.status === "review" || message.status === "pending") && <small>{message.character.name} will appear in town once the host approves it.</small>}
               {!message.savedOnDevice && <small>Your browser couldn’t save a local copy.</small>}
+              {message.savedOnDevice && !message.controlsAvailable && <small>The town accepted the drawing without enabling movement controls.</small>}
               {message.savedOnDevice && <small><Link href={`/${event}/play?character=${encodeURIComponent(message.character.id)}`}>Open my character</Link></small>}
             </div>
           </div>

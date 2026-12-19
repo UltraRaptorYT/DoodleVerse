@@ -1,5 +1,5 @@
 import type { Character } from "../events";
-import { landmarkNames, parseFreehandLandmarks, type FreehandLandmarks } from "../freehand-landmarks";
+import { parseFreehandLandmarks, type FreehandLandmarks } from "../freehand-landmarks";
 
 type Screening = { status: "review"; reason: string };
 type Result = { decision: Screening; landmarks?: FreehandLandmarks };
@@ -40,10 +40,9 @@ export async function screenDoodle(character: Character, {
 
   const endpoint = (baseUrl?.trim() || "https://soclaas-api.comp.nus.edu.sg/v1").replace(/\/$/, "") + "/chat/completions";
   const rigInstructions = character.rig ? "Set landmarks to null." : [
-    "Estimate rig landmarks only for a single standing, front-facing biped with two clearly separated arms and legs. Otherwise set landmarks to null.",
-    "Each landmark is an object with x and y fractions from 0 to 1 relative to the whole image, including margins. The origin is the top left. Left and right are from the viewer's perspective.",
-    "Place the head point at its center, the pelvis midway between the hips, and the foot points just above the soles.",
-    `Landmark keys: ${landmarkNames.join(", ")}.`,
+    'For one character, return landmarks as {"body":[point,point],"limbs":[{"kind":"leg","root":point,"tip":point}]} using its visible anatomy. Never invent human limbs.',
+    "Each point has x and y from 0 to 1 relative to the full image, including margins, with origin at top left. The body is 2 to 4 ordered points through the head and torso. Each limb connects at its root on the body and ends at its visible tip.",
+    "Use leg, arm, wing, tail, or fin for up to 8 visible limbs. For a side-view quadruped, give legs in front-pair then rear-pair order, using near then far within each pair. Never add hidden legs. Include only visibly drawn appendages, and use null for uncertain anatomy or a character with no distinct limbs.",
   ].join(" ");
 
   try {
